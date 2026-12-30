@@ -39,21 +39,22 @@ static uint8_t flipper_display_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, vo
 typedef struct {
     const char* name;
     const Icon* icon;
-    const char* detail;
-    int kind; /* 0=info, 1=archive, 2=about, 3=passport */
+    int kind; /* 0=module, 1=archive, 2=settings, 3=passport, 4=subghz */
+    const char* line1;
+    const char* line2;
 } MenuItem;
 
+/* Stock Flipper Zero Main Menu order */
 static const MenuItem MENU[] = {
-    { "Sub-GHz",      &I_sub1_10px,     "Needs CC1101 / RTL-SDR", 0 },
-    { "125 kHz RFID", &I_125_10px,      "Needs RFID coil",        0 },
-    { "NFC",          &I_Nfc_10px,      "Needs ST25R3916/PN532",  0 },
-    { "Infrared",     &I_ir_10px,       "Needs IR LED/RX GPIO",   0 },
-    { "GPIO",         &I_settings_10px, "RP1 GPIO ready",         0 },
-    { "iButton",      &I_ibutt_10px,    "Needs 1-Wire probe",     0 },
-    { "Bad USB",      &I_badusb_10px,   "USB gadget ready",       0 },
-    { "Archive",      &I_dir_10px,      "/ext (sd_root)",         1 },
-    { "Passport",     &I_passport_happy1_46x49, "Flipper Pi0",    3 },
-    { "About",        &I_settings_10px, "RPi 5 8GB / Linux",      2 },
+    { "Sub-GHz",      &I_sub1_10px,     4, "433.92 MHz  AM650", "RTL-SDR RX ready" },
+    { "125 kHz RFID", &I_125_10px,      0, "125 kHz RFID",      "No RFID coil" },
+    { "NFC",          &I_Nfc_10px,      0, "NFC",               "No NFC reader" },
+    { "Infrared",     &I_ir_10px,       0, "Infrared",          "No IR LED/RX" },
+    { "GPIO",         &I_settings_10px, 0, "GPIO",              "RP1 40-pin header" },
+    { "iButton",      &I_ibutt_10px,    0, "iButton",           "No 1-Wire probe" },
+    { "Bad USB",      &I_badusb_10px,   0, "Bad USB",           "USB gadget ready" },
+    { "Settings",     &I_settings_10px, 2, "About",             "FZ.1-RPi5" },
+    { "Apps",         &I_dir_10px,      1, "/ext/apps",         "" },
 };
 #define MENU_COUNT ((int)(sizeof(MENU) / sizeof(MENU[0])))
 
@@ -63,14 +64,20 @@ typedef enum {
     ScreenApp,
 } ScreenMode;
 
-static int count_dir_entries(const char* vpath, char names[8][24], int max_n) {
+static const Icon* desktop_frames[] = {
+    &I_DolphinWait_59x54,
+    &I_DolphinReadingSuccess_59x63,
+    &I_DolphinWait_59x54,
+};
+
+static int count_dir_entries(const char* vpath, char names[12][24], int max_n) {
     File* dir = storage_file_alloc(NULL);
     int n = 0;
     if (storage_dir_open(dir, vpath)) {
         FileInfo info;
         char name[64];
         while (n < max_n && storage_dir_read(dir, &info, name, sizeof(name))) {
-            snprintf(names[n], 24, "%s%s", (info.flags & FSF_DIRECTORY) ? "/" : "", name);
+            snprintf(names[n], 24, "%.22s", name);
             n++;
         }
         storage_dir_close(dir);
@@ -79,103 +86,121 @@ static int count_dir_entries(const char* vpath, char names[8][24], int max_n) {
     return n;
 }
 
-static void render_status_bar(Canvas* canvas) {
-    DateTime dt;
-    furi_hal_rtc_get_datetime(&dt);
-    char tbuf[16];
-    snprintf(tbuf, sizeof(tbuf), "%02u:%02u", dt.hour, dt.minute);
-
+static void render_stock_status_bar(Canvas* canvas) {
+    /* Exact stock Flipper Zero top bar layout: SD + BT left, battery right */
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_icon(canvas, 2, 1, &I_SDcardMounted_11x8);
     canvas_draw_icon(canvas, 16, 1, &I_Bluetooth_Connected_16x8);
 
-    canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, 64, 8, AlignCenter, AlignBottom, tbuf);
-
-    char tempbuf[12];
-    snprintf(tempbuf, sizeof(tempbuf), "%.0fC", furi_hal_power_get_cpu_temp());
-    canvas_draw_str_aligned(canvas, 98, 8, AlignRight, AlignBottom, tempbuf);
+    /* Right-aligned battery icon with full charge fill */
     canvas_draw_icon(canvas, 100, 1, &I_Battery_26x8);
     canvas_draw_box(canvas, 102, 3, 19, 4);
+
+    /* Subtle horizontal hairline under status bar */
     canvas_draw_line(canvas, 0, 10, 127, 10);
 }
 
-static void render_frame(Canvas* canvas, ScreenMode mode, int menu_idx, int active_app, int archive_scroll) {
+static void render_frame(Canvas* canvas, ScreenMode mode, int menu_idx, int active_app, int scroll, int anim_tick) {
     canvas_clear(canvas);
-    render_status_bar(canvas);
 
     if (mode == ScreenDesktop) {
-        canvas_draw_icon(canvas, 4, 10, &I_DolphinWait_59x54);
-        canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str(canvas, 66, 28, "Flipper Pi0");
-        canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str(canvas, 66, 40, "Real Canvas");
-        canvas_draw_str(canvas, 66, 51, "u8g2 + furi");
-        elements_button_center(canvas, "Menu");
+        render_stock_status_bar(canvas);
+        /* Clean stock Flipper Dolphin desktop (no debug/port text) */
+        const Icon* dolphin = desktop_frames[(anim_tick / 6) % 3];
+        int dx = (128 - (int)icon_get_width(dolphin)) / 2;
+        int dy = 64 - (int)icon_get_height(dolphin);
+        if (dy < 11) dy = 11;
+        canvas_draw_icon(canvas, dx, dy, dolphin);
     } else if (mode == ScreenMenu) {
+        /* Exact stock Flipper Main Menu: 3 visible rows, rounded selection box, scrollbar */
         int start = menu_idx - 1;
         if (start < 0) start = 0;
         if (start > MENU_COUNT - 3) start = MENU_COUNT - 3;
-        canvas_set_font(canvas, FontSecondary);
+
+        canvas_set_font(canvas, FontPrimary);
         for (int i = 0; i < 3; i++) {
             int idx = start + i;
             if (idx >= MENU_COUNT) break;
-            int y = 13 + i * 16;
+            int y = 4 + i * 20;
             if (idx == menu_idx) {
                 canvas_set_color(canvas, ColorBlack);
-                elements_slightly_rounded_box(canvas, 1, y, 122, 14);
+                elements_slightly_rounded_box(canvas, 1, y, 121, 18);
                 canvas_set_color(canvas, ColorWhite);
-                if (MENU[idx].kind != 3) canvas_draw_icon(canvas, 5, y + 2, MENU[idx].icon);
-                canvas_draw_str(canvas, 20, y + 11, MENU[idx].name);
+                canvas_draw_icon(canvas, 6, y + 4, MENU[idx].icon);
+                canvas_draw_str(canvas, 22, y + 13, MENU[idx].name);
                 canvas_set_color(canvas, ColorBlack);
             } else {
                 canvas_set_color(canvas, ColorBlack);
-                if (MENU[idx].kind != 3) canvas_draw_icon(canvas, 5, y + 2, MENU[idx].icon);
-                canvas_draw_str(canvas, 20, y + 11, MENU[idx].name);
+                canvas_draw_icon(canvas, 6, y + 4, MENU[idx].icon);
+                canvas_draw_str(canvas, 22, y + 13, MENU[idx].name);
             }
         }
         elements_scrollbar(canvas, menu_idx, MENU_COUNT);
     } else if (mode == ScreenApp && active_app >= 0) {
         const MenuItem* item = &MENU[active_app];
         if (item->kind == 1) {
-            /* Real POSIX storage Archive listing of /ext (~/flipperpi/sd_root) */
-            char names[8][24];
-            int count = count_dir_entries("/ext", names, 8);
+            /* Archive browser backed by real POSIX /ext (~/flipperpi/sd_root) */
+            char names[12][24];
+            int count = count_dir_entries("/ext", names, 12);
+            canvas_set_color(canvas, ColorBlack);
             canvas_set_font(canvas, FontPrimary);
-            canvas_draw_str(canvas, 4, 21, "Archive /ext");
+            canvas_draw_str(canvas, 4, 12, "Browser");
+            canvas_draw_line(canvas, 0, 15, 127, 15);
             canvas_set_font(canvas, FontSecondary);
-            int s = archive_scroll;
-            if (s > count - 3) s = count - 3;
+            int s = scroll;
+            if (s > count - 4) s = count - 4;
             if (s < 0) s = 0;
-            for (int i = 0; i < 3 && (s + i) < count; i++) {
-                canvas_draw_str(canvas, 8, 33 + i * 10, names[s + i]);
+            for (int i = 0; i < 4 && (s + i) < count; i++) {
+                int y = 18 + i * 11;
+                if (i == 0) {
+                    canvas_set_color(canvas, ColorBlack);
+                    elements_slightly_rounded_box(canvas, 1, y, 121, 11);
+                    canvas_set_color(canvas, ColorWhite);
+                    canvas_draw_icon(canvas, 4, y + 1, &I_dir_10px);
+                    canvas_draw_str(canvas, 17, y + 9, names[s + i]);
+                    canvas_set_color(canvas, ColorBlack);
+                } else {
+                    canvas_draw_icon(canvas, 4, y + 1, &I_dir_10px);
+                    canvas_draw_str(canvas, 17, y + 9, names[s + i]);
+                }
             }
-            if (count == 0) canvas_draw_str(canvas, 8, 38, "(empty)");
-            elements_button_left(canvas, "Back");
+            if (count > 0) elements_scrollbar(canvas, s, count);
         } else if (item->kind == 2) {
-            uint64_t total = 0, free_b = 0;
-            storage_common_fs_info(NULL, "/ext", &total, &free_b);
-            char sbuf[40];
-            snprintf(sbuf, sizeof(sbuf), "SD Free: %llu GB", (unsigned long long)(free_b / (1024ULL * 1024ULL * 1024ULL)));
+            /* Stock Flipper Passport card view inside Settings */
+            canvas_draw_icon(canvas, 0, 46, &I_passport_bottom_128x18);
+            canvas_draw_icon(canvas, 0, 0, &I_passport_left_6x46);
+            canvas_draw_icon(canvas, 10, 0, &I_passport_happy1_46x49);
+            canvas_set_color(canvas, ColorBlack);
             canvas_set_font(canvas, FontPrimary);
-            canvas_draw_str(canvas, 4, 22, "Flipper Pi0");
+            canvas_draw_str(canvas, 62, 16, "Pi0");
             canvas_set_font(canvas, FontSecondary);
-            canvas_draw_str(canvas, 4, 34, "RPi 5 8GB (aarch64)");
-            canvas_draw_str(canvas, 4, 45, sbuf);
-            canvas_draw_str(canvas, 4, 56, "BLE: BlueZ RPC 0.25");
-        } else if (item->kind == 3) {
-            canvas_draw_icon(canvas, 6, 13, &I_passport_happy1_46x49);
+            canvas_draw_str(canvas, 62, 28, "Mood: Happy");
+            canvas_draw_str(canvas, 62, 39, "Level: 1");
+            elements_progress_bar(canvas, 62, 43, 58, 0.45f);
+        } else if (item->kind == 4) {
+            /* Stock Flipper Sub-GHz Read layout wired for RTL-SDR */
+            static const char* freqs[] = { "433.92", "315.00", "868.35", "915.00" };
+            int fidx = scroll % 4;
+            if (fidx < 0) fidx += 4;
+            canvas_set_color(canvas, ColorBlack);
             canvas_set_font(canvas, FontPrimary);
-            canvas_draw_str(canvas, 58, 28, "Pi0");
+            canvas_draw_str(canvas, 4, 12, "Read");
             canvas_set_font(canvas, FontSecondary);
-            canvas_draw_str(canvas, 58, 40, "Lv. 1  RPi5");
-            canvas_draw_str(canvas, 58, 52, "100% Healthy");
+            canvas_draw_str_aligned(canvas, 124, 12, AlignRight, AlignBottom, "AM650");
+            canvas_draw_line(canvas, 0, 15, 127, 15);
+            canvas_set_font(canvas, FontBigNumbers);
+            canvas_draw_str_aligned(canvas, 64, 38, AlignCenter, AlignBottom, freqs[fidx]);
+            canvas_set_font(canvas, FontSecondary);
+            canvas_draw_str_aligned(canvas, 64, 49, AlignCenter, AlignBottom, "MHz  (RTL-SDR RX)");
+            elements_button_left(canvas, "Config");
+            elements_button_right(canvas, "List");
         } else {
+            canvas_set_color(canvas, ColorBlack);
             canvas_set_font(canvas, FontPrimary);
-            canvas_draw_str(canvas, 4, 24, item->name);
-            canvas_draw_line(canvas, 4, 27, 123, 27);
+            canvas_draw_str(canvas, 4, 16, item->line1);
+            canvas_draw_line(canvas, 0, 19, 127, 19);
             canvas_set_font(canvas, FontSecondary);
-            canvas_draw_str(canvas, 4, 42, item->detail);
+            canvas_draw_str(canvas, 4, 36, item->line2);
             elements_button_left(canvas, "Back");
         }
     }
@@ -183,7 +208,7 @@ static void render_frame(Canvas* canvas, ScreenMode mode, int menu_idx, int acti
 
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
-    printf("[OS] FlipperPi native aarch64 OS (real Canvas + elements + assets_icons + storage_posix)\n");
+    printf("[OS] FlipperPi native aarch64 OS (1:1 stock Canvas + assets_icons + storage_posix)\n");
 
     u8g2_t u8g2;
     uint8_t tile_buf_height;
@@ -212,11 +237,12 @@ int main(void) {
     ScreenMode mode = ScreenDesktop;
     int menu_idx = 0;
     int active_app = -1;
-    int archive_scroll = 0;
+    int scroll = 0;
+    int anim_tick = 0;
     uint8_t prev_buf[1024] = {0};
 
     while (1) {
-        render_frame(&canvas, mode, menu_idx, active_app, archive_scroll);
+        render_frame(&canvas, mode, menu_idx, active_app, scroll, anim_tick);
         const uint8_t* buf = u8g2_GetBufferPtr(&canvas.fb);
         if (memcmp(buf, prev_buf, 1024) != 0) {
             memcpy(prev_buf, buf, 1024);
@@ -225,23 +251,28 @@ int main(void) {
         }
 
         InputEvent ev;
-        if (furi_message_queue_get(input_mq, &ev, 500) == FuriStatusOk) {
+        if (furi_message_queue_get(input_mq, &ev, 400) == FuriStatusOk) {
             if (ev.type == InputTypePress) {
                 if (mode == ScreenDesktop) {
                     if (ev.key == InputKeyOk || ev.key == InputKeyDown || ev.key == InputKeyRight) {
                         mode = ScreenMenu;
+                    } else if (ev.key == InputKeyUp) {
+                        active_app = 7; /* quick jump to Passport, like stock Flipper */
+                        mode = ScreenApp;
                     }
                 } else if (mode == ScreenMenu) {
                     if (ev.key == InputKeyUp) menu_idx = (menu_idx - 1 + MENU_COUNT) % MENU_COUNT;
                     else if (ev.key == InputKeyDown) menu_idx = (menu_idx + 1) % MENU_COUNT;
-                    else if (ev.key == InputKeyOk) { active_app = menu_idx; archive_scroll = 0; mode = ScreenApp; }
+                    else if (ev.key == InputKeyOk) { active_app = menu_idx; scroll = 0; mode = ScreenApp; }
                     else if (ev.key == InputKeyBack) mode = ScreenDesktop;
                 } else if (mode == ScreenApp) {
-                    if (ev.key == InputKeyBack || ev.key == InputKeyLeft) mode = ScreenMenu;
-                    else if (ev.key == InputKeyDown) archive_scroll++;
-                    else if (ev.key == InputKeyUp && archive_scroll > 0) archive_scroll--;
+                    if (ev.key == InputKeyBack) mode = ScreenMenu;
+                    else if (ev.key == InputKeyDown || ev.key == InputKeyRight) scroll++;
+                    else if (ev.key == InputKeyUp || ev.key == InputKeyLeft) scroll--;
                 }
             }
+        } else {
+            anim_tick++;
         }
     }
 
