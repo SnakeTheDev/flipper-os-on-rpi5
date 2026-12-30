@@ -22,8 +22,12 @@ extern void fb_linux_close(void);
 extern int ipc_bridge_start(FuriMessageQueue* input_mq);
 extern int32_t gui_srv(void* p);
 
+static volatile int g_need_reopen_menu = 0;
+
 static void menu_closed_cb(void* ctx) {
     (void)ctx;
+    /* Keep the real Flipper loader_menu active instead of stranding on an empty status bar */
+    g_need_reopen_menu = 1;
 }
 
 int main(void) {
@@ -65,6 +69,10 @@ int main(void) {
     /* Forward every real InputEvent from IPC into Flipper's real RECORD_INPUT_EVENTS PubSub */
     uint32_t seq = 0;
     while (1) {
+        if (g_need_reopen_menu) {
+            g_need_reopen_menu = 0;
+            menu = loader_menu_alloc(menu_closed_cb, NULL);
+        }
         InputEvent ev;
         if (furi_message_queue_get(input_mq, &ev, 200) == FuriStatusOk) {
             ev.sequence = ++seq;
