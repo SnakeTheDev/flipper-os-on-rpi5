@@ -17,6 +17,17 @@ The authors and contributors are **NOT responsible or liable** for:
 
 This is an **unofficial community project** and is **not** affiliated with, endorsed by, or sponsored by Flipper Devices Inc. "Flipper", "Flipper Zero", and related marks belong to their respective owners.
 
+## Credits & Hardware Tested
+
+This port layer was **fully written by an AI agent (Gemini Helium (Medium))** and **tested on real hardware by a human**.
+
+### Exact Hardware Used for Testing
+- **Single-board computer:** Raspberry Pi 5 — 8GB (BCM2712 / RP1, running Raspberry Pi OS Lite 64-bit, Debian 13 `trixie`, kernel `6.18.65+rpt-rpi-2712`)
+  - *Hardware note:* The test board's CPU chip was reflowed to repair it; micro-HDMI 2 is broken and micro-HDMI 1 is marginal.
+- **SDR dongle (Sub-GHz RX):** RTL-SDR Blog V4 (Realtek RTL2838 / Rafael Micro R828D tuner, `0bda:2838`)
+- **Mobile client:** Official Flipper Zero Android App (real Android phone over BlueZ BLE)
+- **Input:** USB / Bluetooth keyboards (`evdev`) and the web remote viewer
+
 ## License
 
 This port layer is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) — to remain compatible with upstream `flipperzero-firmware` (also GPL-3.0).
