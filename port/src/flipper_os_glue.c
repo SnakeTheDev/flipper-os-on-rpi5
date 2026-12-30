@@ -498,7 +498,6 @@ static int32_t show_hw_dialog(const char* header, const char* line1, const char*
 static int32_t lfrfid_stub_app(void* p) { (void)p; return show_hw_dialog("125 kHz RFID", "Connect 125 kHz", "RFID coil module"); }
 static int32_t nfc_stub_app(void* p)    { (void)p; return show_hw_dialog("NFC", "Connect PN532 or", "ST25R3916 (SPI)"); }
 static int32_t ir_stub_app(void* p)     { (void)p; return show_hw_dialog("Infrared", "Connect IR LED /", "RX to RP1 GPIO"); }
-static int32_t gpio_stub_app(void* p)   { (void)p; return show_hw_dialog("GPIO", "Pi 5 RP1 40-pin", "header active"); }
 static int32_t ibutton_stub_app(void* p){ (void)p; return show_hw_dialog("iButton", "Connect 1-Wire", "probe to GPIO"); }
 static int32_t badusb_stub_app(void* p) { (void)p; return show_hw_dialog("Bad USB", "Enable dwc2 USB", "gadget overlay"); }
 static int32_t u2f_stub_app(void* p)    { (void)p; return show_hw_dialog("U2F", "Enable dwc2 USB", "HID gadget"); }
@@ -523,6 +522,7 @@ extern int32_t about_settings_app(void* p);
 extern int32_t passport_app(void* p);
 extern int32_t bt_pair_settings_app(void* p);
 extern int32_t archive_app(void* p);
+extern int32_t gpio_app(void* p);
 extern int32_t clock_settings(void* p);
 extern int32_t notification_settings_app(void* p);
 extern int32_t power_settings_app(void* p);
@@ -536,7 +536,7 @@ const FlipperInternalApplication FLIPPER_APPS[] = {
     { lfrfid_stub_app,  "125 kHz RFID", "lfrfid",   2048, &I_125_10px,      FlipperInternalApplicationFlagDefault },
     { nfc_stub_app,     "NFC",          "nfc",      2048, &I_Nfc_10px,      FlipperInternalApplicationFlagDefault },
     { ir_stub_app,      "Infrared",     "infrared", 2048, &I_ir_10px,       FlipperInternalApplicationFlagDefault },
-    { gpio_stub_app,    "GPIO",         "gpio",     2048, &I_settings_10px, FlipperInternalApplicationFlagDefault },
+    { gpio_app,         "GPIO",         "gpio",     2048, &I_settings_10px, FlipperInternalApplicationFlagDefault },
     { ibutton_stub_app, "iButton",      "ibutton",  2048, &I_ibutt_10px,    FlipperInternalApplicationFlagDefault },
     { badusb_stub_app,  "Bad USB",      "badusb",   2048, &I_badusb_10px,   FlipperInternalApplicationFlagDefault },
     { u2f_stub_app,     "U2F",          "u2f",      2048, &I_file_10px,     FlipperInternalApplicationFlagDefault },
@@ -636,12 +636,36 @@ bool loader_start_with_gui_error(void* loader, const char* name, const char* arg
 }
 
 #include <expansion/expansion_settings.h>
+/* ---------- Linux usb_uart_bridge backend for real stock GPIO app ---------- */
+typedef struct {
+    uint8_t vcp_ch;
+    uint8_t uart_ch;
+    uint8_t flow_pins;
+    uint8_t baudrate_mode;
+    uint32_t baudrate;
+} UsbUartConfigLinux;
+typedef struct {
+    uint32_t rx_cnt;
+    uint32_t tx_cnt;
+    uint32_t baudrate_cur;
+} UsbUartStateLinux;
+static UsbUartConfigLinux g_usb_uart_cfg = { 0, 0, 0, 0, 115200 };
+static UsbUartStateLinux g_usb_uart_state = { 0, 0, 115200 };
+void* usb_uart_enable(UsbUartConfigLinux* cfg) { if (cfg) g_usb_uart_cfg = *cfg; return &g_usb_uart_cfg; }
+void usb_uart_disable(void* br) { (void)br; }
+void usb_uart_set_config(void* br, UsbUartConfigLinux* cfg) { (void)br; if (cfg) g_usb_uart_cfg = *cfg; }
+void usb_uart_get_config(void* br, UsbUartConfigLinux* cfg) { (void)br; if (cfg) *cfg = g_usb_uart_cfg; }
+void usb_uart_get_state(void* br, UsbUartStateLinux* st) { (void)br; if (st) *st = g_usb_uart_state; }
+
 void expansion_settings_load(ExpansionSettings* settings) {
     if (settings) settings->uart_index = 2; /* None */
 }
 void expansion_settings_save(const ExpansionSettings* settings) { (void)settings; }
 void expansion_set_listen_serial(void* expansion, int serial_id) { (void)expansion; (void)serial_id; }
 void expansion_disable(void* expansion) { (void)expansion; }
+void expansion_enable(void* expansion) { (void)expansion; }
+bool power_is_otg_enabled(Power* power) { (void)power; return true; }
+void power_enable_otg(Power* power, bool enable) { (void)power; (void)enable; }
 void notification_message(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
 void notification_internal_message(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
 void notification_message_block(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }

@@ -23,6 +23,16 @@ typedef struct {
 extern const InputPin input_pins[];
 extern const size_t input_pins_count;
 
+typedef struct {
+    const GpioPin* pin;
+    const char* name;
+    const uint8_t channel;
+    const bool debug;
+} GpioPinRecord;
+
+extern const GpioPinRecord gpio_pins[];
+extern const size_t gpio_pins_count;
+
 typedef enum {
     LightRed = (1 << 0),
     LightGreen = (1 << 1),

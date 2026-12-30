@@ -21,7 +21,7 @@ CFLAGS=(-std=gnu11 -O2 -g -Wno-incompatible-pointer-types -pthread
   -ffunction-sections -fdata-sections
   -include stdint.h -include stddef.h -include furi_config.h
   -include furi_hal_random.h -include furi_hal_crypto.h
-  -include furi/core/string.h -include furi/core/event_loop.h)
+  -include furi/core/string.h -include furi/core/check.h -include furi/core/event_loop.h)
 
 compile_dir() {
   local out="$1"; local extra_inc="$2"; shift 2
@@ -86,6 +86,11 @@ done
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/settings/system/system_settings.c" -o obj_apps/system_settings.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/settings/notification_settings/notification_settings_app.c" -o obj_apps/notification_settings_app.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/settings/expansion_settings_app/expansion_settings_app.c" -o obj_apps/expansion_settings_app.o
+compile_dir obj_apps/gpio "$FW_DIR/applications/main/gpio" \
+  "$FW_DIR/applications/main/gpio/gpio_app.c" \
+  "$FW_DIR/applications/main/gpio/gpio_items.c" \
+  "$FW_DIR"/applications/main/gpio/scenes/*.c \
+  "$FW_DIR"/applications/main/gpio/views/*.c
 
 echo "[BUILD] Compiling FlipperPi port layer..."
 gcc "${CFLAGS[@]}" "${INC[@]}" -c src/main_real_os.c       -o obj_services/main_real_os.o
@@ -157,6 +162,7 @@ gcc -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.new \
   obj_apps/system_settings.o \
   obj_apps/expansion_settings_app.o \
   obj_apps/desktop_settings/*.o \
+  obj_apps/gpio/*.o \
   obj_apps/archive/*.o \
   obj_services/desktop_srv/*.o \
   obj_services/desktop_view_*.o \

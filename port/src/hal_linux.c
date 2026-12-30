@@ -2,6 +2,7 @@
 #include <furi_hal_power.h>
 #include <furi_hal_resources.h>
 #include <furi_hal_version.h>
+#include <furi_hal_usb.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -48,6 +49,23 @@ const InputPin input_pins[] = {
     { NULL, InputKeyBack,  true, "Back" },
 };
 const size_t input_pins_count = sizeof(input_pins) / sizeof(input_pins[0]);
+
+static const GpioPin g_dummy_pin = { NULL, 0 };
+const GpioPinRecord gpio_pins[] = {
+    { &g_dummy_pin, "PA7",  0, false },
+    { &g_dummy_pin, "PA6",  1, false },
+    { &g_dummy_pin, "PA4",  2, false },
+    { &g_dummy_pin, "PB3",  3, false },
+    { &g_dummy_pin, "PB2",  4, false },
+    { &g_dummy_pin, "PC3",  5, false },
+    { &g_dummy_pin, "PC1",  6, false },
+    { &g_dummy_pin, "PC0",  7, false },
+};
+const size_t gpio_pins_count = sizeof(gpio_pins) / sizeof(gpio_pins[0]);
+
+FuriHalUsbInterface usb_hid = {0};
+FuriHalUsbInterface usb_cdc_single = {0};
+FuriHalUsbInterface usb_cdc_dual = {0};
 
 bool furi_hal_rtc_is_flag_set(FuriHalRtcFlag flag) {
     rtc_load();
