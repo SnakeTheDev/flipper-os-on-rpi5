@@ -9,6 +9,7 @@
 #include <dolphin/dolphin.h>
 #include <notification/notification.h>
 #include <dialogs/dialogs.h>
+#include <loader/loader.h>
 #include <loader/loader_menu.h>
 
 #include <stdio.h>
@@ -42,10 +43,12 @@ int main(void) {
     static uint8_t notif_dummy[16];
     static uint8_t dolphin_dummy[16];
     static uint8_t dialogs_dummy[16];
+    static uint8_t loader_dummy[16];
     furi_record_create(RECORD_STORAGE, storage_dummy);
     furi_record_create(RECORD_NOTIFICATION, notif_dummy);
     furi_record_create(RECORD_DOLPHIN, dolphin_dummy);
     furi_record_create(RECORD_DIALOGS, dialogs_dummy);
+    furi_record_create(RECORD_LOADER, loader_dummy);
 
     /* Start REAL unmodified Flipper gui_srv on a FuriThread */
     FuriThread* gui_thread = furi_thread_alloc_ex("GuiSrv", 8192, gui_srv, NULL);

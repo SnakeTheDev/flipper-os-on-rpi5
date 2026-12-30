@@ -45,14 +45,15 @@ HTML = """<!DOCTYPE html>
 
 
 def u8g2_to_png(buf: bytes) -> bytes:
-    img = Image.new("RGB", (128, 64), (0, 0, 0))
+    # Real Flipper Zero LCD polarity: black pixels on orange backlight
+    img = Image.new("RGB", (128, 64), (255, 130, 0))
     px = img.load()
     for page in range(8):
         for x in range(128):
             b = buf[page * 128 + x]
             for bit in range(8):
                 if (b >> bit) & 1:
-                    px[x, page * 8 + bit] = (255, 130, 0)
+                    px[x, page * 8 + bit] = (0, 0, 0)
     out = io.BytesIO()
     img.resize((512, 256), Image.NEAREST).save(out, format="PNG")
     return out.getvalue()

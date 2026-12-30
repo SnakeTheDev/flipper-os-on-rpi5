@@ -64,7 +64,8 @@ void fb_linux_present(const uint8_t* u8g2_buf_1024) {
 
         for (int lx = 0; lx < LCD_W; lx++) {
             uint8_t on = (u8g2_buf_1024[page * 128 + lx] >> bit) & 1;
-            uint16_t color = on ? ORANGE_565 : BG_565;
+            /* Real Flipper Zero LCD polarity: black pixels on orange backlight */
+            uint16_t color = on ? BG_565 : ORANGE_565;
             int px = OFF_X + lx * SCALE;
             for (int s = 0; s < SCALE; s++) {
                 row_buf[px + s] = color;

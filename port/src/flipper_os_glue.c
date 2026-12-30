@@ -149,7 +149,7 @@ typedef struct {
 } FlipperAppEntry;
 
 const FlipperAppEntry FLIPPER_APPS[] = {
-    { passport_app, "Passport", "passport", 2048, &I_passport_happy1_46x49, 0 },
+    { passport_app, "Passport", "passport", 2048, &I_sub1_10px, 0 },
 };
 const size_t FLIPPER_APPS_COUNT = sizeof(FLIPPER_APPS) / sizeof(FLIPPER_APPS[0]);
 
