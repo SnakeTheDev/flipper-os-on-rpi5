@@ -7,17 +7,27 @@
 #include <input/input.h>
 #include <dialogs/dialogs.h>
 #include <storage/storage.h>
+#include <applications.h>
 #include <u8g2.h>
 #include <assets_icons.h>
 
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <pthread.h>
 
 extern void subghz_sdr_start(int freq_idx);
 extern void subghz_sdr_set_freq(int freq_idx);
 extern void subghz_sdr_stop(void);
 extern void subghz_sdr_get_status(int* rx_count, char* model_out, size_t model_sz);
+
+/* ---------- Flipper memmgr contract: malloc() returns zeroed memory ---------- */
+extern void* __real_malloc(size_t size);
+void* __wrap_malloc(size_t size) {
+    void* p = __real_malloc(size ? size : 1);
+    if (p && size) memset(p, 0, size);
+    return p;
+}
 
 /* ---------- Missing EventLoop / Timer helpers ---------- */
 typedef struct {
@@ -28,14 +38,6 @@ typedef struct {
     FuriEventLoopTimerType type;
     bool active;
 } PosixLoopTimer;
-
-void furi_event_loop_pend_callback(
-    FuriEventLoop* instance,
-    FuriEventLoopPendingCallback callback,
-    void* context) {
-    (void)instance;
-    if (callback) callback(context);
-}
 
 FuriEventLoopTimer* furi_event_loop_timer_alloc(
     FuriEventLoop* instance,
@@ -213,90 +215,183 @@ static int32_t subghz_rtl_app(void* p) {
     return 0;
 }
 
-/* ---------- Hardware module status dialog (uses real Flipper dialogs_srv) ---------- */
-static int32_t show_hw_dialog(const char* header, const char* text) {
-    DialogsApp* dialogs = furi_record_open(RECORD_DIALOGS);
-    DialogMessage* msg = dialog_message_alloc();
-    dialog_message_set_header(msg, header, 64, 8, AlignCenter, AlignTop);
-    dialog_message_set_text(msg, text, 64, 32, AlignCenter, AlignCenter);
-    dialog_message_set_buttons(msg, "Back", NULL, NULL);
-    dialog_message_show(dialogs, msg);
-    dialog_message_free(msg);
-    furi_record_close(RECORD_DIALOGS);
+/* ---------- Hardware module status dialog (safe dedicated ViewPort, zero dialogs_srv race) ---------- */
+typedef struct {
+    const char* header;
+    const char* line1;
+    const char* line2;
+    FuriMessageQueue* mq;
+} HwDialogCtx;
+
+static void hw_dialog_draw_cb(Canvas* canvas, void* ctx) {
+    HwDialogCtx* d = (HwDialogCtx*)ctx;
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 64, 14, AlignCenter, AlignBottom, d->header);
+    canvas_draw_line(canvas, 6, 17, 121, 17);
+    canvas_set_font(canvas, FontSecondary);
+    if (d->line1) canvas_draw_str_aligned(canvas, 64, 32, AlignCenter, AlignBottom, d->line1);
+    if (d->line2) canvas_draw_str_aligned(canvas, 64, 43, AlignCenter, AlignBottom, d->line2);
+    elements_button_left(canvas, "Back");
+}
+
+static void hw_dialog_input_cb(InputEvent* ev, void* ctx) {
+    HwDialogCtx* d = (HwDialogCtx*)ctx;
+    if (d && d->mq) furi_message_queue_put(d->mq, ev, 0);
+}
+
+static int32_t show_hw_dialog(const char* header, const char* line1, const char* line2) {
+    HwDialogCtx d = {
+        .header = header,
+        .line1 = line1,
+        .line2 = line2,
+        .mq = furi_message_queue_alloc(8, sizeof(InputEvent)),
+    };
+    ViewPort* vp = view_port_alloc();
+    view_port_draw_callback_set(vp, hw_dialog_draw_cb, &d);
+    view_port_input_callback_set(vp, hw_dialog_input_cb, &d);
+    Gui* gui = furi_record_open(RECORD_GUI);
+    gui_add_view_port(gui, vp, GuiLayerFullscreen);
+
+    bool running = true;
+    while (running) {
+        InputEvent ev;
+        if (furi_message_queue_get(d.mq, &ev, 200) == FuriStatusOk) {
+            if (ev.type == InputTypePress && (ev.key == InputKeyBack || ev.key == InputKeyLeft || ev.key == InputKeyOk)) {
+                running = false;
+            }
+        }
+    }
+
+    gui_remove_view_port(gui, vp);
+    view_port_free(vp);
+    furi_record_close(RECORD_GUI);
+    furi_message_queue_free(d.mq);
     return 0;
 }
 
-static int32_t lfrfid_stub_app(void* p) { (void)p; return show_hw_dialog("125 kHz RFID", "Connect 125kHz\nRFID coil module"); }
-static int32_t nfc_stub_app(void* p)    { (void)p; return show_hw_dialog("NFC", "Connect PN532 or\nST25R3916 (SPI)"); }
-static int32_t ir_stub_app(void* p)     { (void)p; return show_hw_dialog("Infrared", "Connect IR LED /\nRX to RP1 GPIO"); }
-static int32_t gpio_stub_app(void* p)   { (void)p; return show_hw_dialog("GPIO", "Pi 5 RP1 40-pin\nheader active"); }
-static int32_t ibutton_stub_app(void* p){ (void)p; return show_hw_dialog("iButton", "Connect 1-Wire\nprobe to GPIO"); }
-static int32_t badusb_stub_app(void* p) { (void)p; return show_hw_dialog("Bad USB", "Enable dwc2 USB\ngadget overlay"); }
-static int32_t u2f_stub_app(void* p)    { (void)p; return show_hw_dialog("U2F", "Enable dwc2 USB\nHID gadget"); }
+static int32_t lfrfid_stub_app(void* p) { (void)p; return show_hw_dialog("125 kHz RFID", "Connect 125 kHz", "RFID coil module"); }
+static int32_t nfc_stub_app(void* p)    { (void)p; return show_hw_dialog("NFC", "Connect PN532 or", "ST25R3916 (SPI)"); }
+static int32_t ir_stub_app(void* p)     { (void)p; return show_hw_dialog("Infrared", "Connect IR LED /", "RX to RP1 GPIO"); }
+static int32_t gpio_stub_app(void* p)   { (void)p; return show_hw_dialog("GPIO", "Pi 5 RP1 40-pin", "header active"); }
+static int32_t ibutton_stub_app(void* p){ (void)p; return show_hw_dialog("iButton", "Connect 1-Wire", "probe to GPIO"); }
+static int32_t badusb_stub_app(void* p) { (void)p; return show_hw_dialog("Bad USB", "Enable dwc2 USB", "gadget overlay"); }
+static int32_t u2f_stub_app(void* p)    { (void)p; return show_hw_dialog("U2F", "Enable dwc2 USB", "HID gadget"); }
+
+/* Real Flipper /ext file browser for the "Apps" menu entry */
+static int32_t apps_browser_app(void* p) {
+    (void)p;
+    DialogsApp* dialogs = furi_record_open(RECORD_DIALOGS);
+    FuriString* path = furi_string_alloc_set("/ext");
+    DialogsFileBrowserOptions opts;
+    dialog_file_browser_set_basic_options(&opts, "", &I_file_10px);
+    opts.base_path = "/ext";
+    opts.hide_dot_files = true;
+    dialog_file_browser_show(dialogs, path, path, &opts);
+    furi_string_free(path);
+    furi_record_close(RECORD_DIALOGS);
+    return 0;
+}
 
 /* ---------- Real Flipper main menu registry (full stock order!) ---------- */
 extern int32_t about_settings_app(void* p);
 extern int32_t passport_app(void* p);
 extern int32_t bt_pair_settings_app(void* p);
 
-typedef struct {
-    const int32_t (*app)(void*);
-    const char* name;
-    const char* appid;
-    const uint32_t stack_size;
-    const Icon* icon;
-    const uint32_t flags;
-} FlipperAppEntry;
-
-const FlipperAppEntry FLIPPER_APPS[] = {
-    { subghz_rtl_app,   "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     0 },
-    { lfrfid_stub_app,  "125 kHz RFID", "lfrfid",   2048, &I_125_10px,      0 },
-    { nfc_stub_app,     "NFC",          "nfc",      2048, &I_Nfc_10px,      0 },
-    { ir_stub_app,      "Infrared",     "infrared", 2048, &I_ir_10px,       0 },
-    { gpio_stub_app,    "GPIO",         "gpio",     2048, &I_settings_10px, 0 },
-    { ibutton_stub_app, "iButton",      "ibutton",  2048, &I_ibutt_10px,    0 },
-    { badusb_stub_app,  "Bad USB",      "badusb",   2048, &I_badusb_10px,   0 },
-    { u2f_stub_app,     "U2F",          "u2f",      2048, &I_file_10px,     0 },
-    { passport_app,     "Passport",     "passport", 2048, &I_settings_10px, 0 },
+const FlipperInternalApplication FLIPPER_APPS[] = {
+    { subghz_rtl_app,   "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     FlipperInternalApplicationFlagDefault },
+    { lfrfid_stub_app,  "125 kHz RFID", "lfrfid",   2048, &I_125_10px,      FlipperInternalApplicationFlagDefault },
+    { nfc_stub_app,     "NFC",          "nfc",      2048, &I_Nfc_10px,      FlipperInternalApplicationFlagDefault },
+    { ir_stub_app,      "Infrared",     "infrared", 2048, &I_ir_10px,       FlipperInternalApplicationFlagDefault },
+    { gpio_stub_app,    "GPIO",         "gpio",     2048, &I_settings_10px, FlipperInternalApplicationFlagDefault },
+    { ibutton_stub_app, "iButton",      "ibutton",  2048, &I_ibutt_10px,    FlipperInternalApplicationFlagDefault },
+    { badusb_stub_app,  "Bad USB",      "badusb",   2048, &I_badusb_10px,   FlipperInternalApplicationFlagDefault },
+    { u2f_stub_app,     "U2F",          "u2f",      2048, &I_file_10px,     FlipperInternalApplicationFlagDefault },
+    { passport_app,     "Passport",     "passport", 2048, &I_settings_10px, FlipperInternalApplicationFlagDefault },
 };
 const size_t FLIPPER_APPS_COUNT = sizeof(FLIPPER_APPS) / sizeof(FLIPPER_APPS[0]);
 
-const FlipperAppEntry FLIPPER_SETTINGS_APPS[] = {
-    { bt_pair_settings_app, "Bluetooth", "bt_pair", 4096, &I_Bluetooth_Idle_5x8, 0 },
-    { about_settings_app,   "About",     "about",   2048, &I_settings_10px,     0 },
+const FlipperInternalApplication FLIPPER_SETTINGS_APPS[] = {
+    { bt_pair_settings_app, "Bluetooth", "bt_pair", 4096, &I_Bluetooth_Idle_5x8, FlipperInternalApplicationFlagDefault },
+    { about_settings_app,   "About",     "about",   2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
 };
 const size_t FLIPPER_SETTINGS_APPS_COUNT = sizeof(FLIPPER_SETTINGS_APPS) / sizeof(FLIPPER_SETTINGS_APPS[0]);
 
-const FlipperAppEntry FLIPPER_EXTERNAL_APPS[] = { { NULL, NULL, NULL, 0, NULL, 0 } };
+const FlipperExternalApplication FLIPPER_EXTERNAL_APPS[] = { { NULL, NULL, NULL } };
 const size_t FLIPPER_EXTERNAL_APPS_COUNT = 0;
 
-static int32_t app_runner_cb(void* ctx) {
-    const FlipperAppEntry* entry = (const FlipperAppEntry*)ctx;
+static pthread_mutex_t g_loader_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile bool g_app_running = false;
+static uint32_t g_last_launch_ms = 0;
+
+bool loader_is_app_running(void) {
+    pthread_mutex_lock(&g_loader_lock);
+    bool r = g_app_running;
+    pthread_mutex_unlock(&g_loader_lock);
+    return r;
+}
+
+static void* app_runner_pthread(void* ctx) {
+    const FlipperInternalApplication* entry = (const FlipperInternalApplication*)ctx;
     if (entry && entry->app) {
         printf("[LOADER] Running Flipper app: %s\n", entry->name);
-        return entry->app(NULL);
+        fflush(stdout);
+        entry->app(NULL);
+        printf("[LOADER] Exited Flipper app: %s\n", entry->name);
+        fflush(stdout);
     }
-    return 0;
+    pthread_mutex_lock(&g_loader_lock);
+    g_app_running = false;
+    g_last_launch_ms = furi_get_tick();
+    pthread_mutex_unlock(&g_loader_lock);
+    return NULL;
 }
+
+static bool launch_entry_locked(const FlipperInternalApplication* entry) {
+    pthread_mutex_lock(&g_loader_lock);
+    uint32_t now = furi_get_tick();
+    /* Guard against duplicate launches and rapid bounce after exit */
+    if (g_app_running || (now - g_last_launch_ms) < 250) {
+        pthread_mutex_unlock(&g_loader_lock);
+        return false;
+    }
+    g_app_running = true;
+    pthread_mutex_unlock(&g_loader_lock);
+
+    pthread_t th;
+    if (pthread_create(&th, NULL, app_runner_pthread, (void*)entry) != 0) {
+        pthread_mutex_lock(&g_loader_lock);
+        g_app_running = false;
+        pthread_mutex_unlock(&g_loader_lock);
+        return false;
+    }
+    pthread_detach(th);
+    return true;
+}
+
+static const FlipperInternalApplication APPS_BROWSER_ENTRY = {
+    apps_browser_app, "Apps", "apps", 4096, &I_dir_10px, FlipperInternalApplicationFlagDefault
+};
 
 bool loader_start_with_gui_error(void* loader, const char* name, const char* args) {
     (void)loader; (void)args;
     if (!name) return false;
+    if (strcmp(name, "Apps") == 0) {
+        return launch_entry_locked(&APPS_BROWSER_ENTRY);
+    }
     for (size_t i = 0; i < FLIPPER_APPS_COUNT; i++) {
         if (strcmp(FLIPPER_APPS[i].name, name) == 0) {
-            FuriThread* th = furi_thread_alloc_ex(name, FLIPPER_APPS[i].stack_size, app_runner_cb, (void*)&FLIPPER_APPS[i]);
-            furi_thread_start(th);
-            return true;
+            return launch_entry_locked(&FLIPPER_APPS[i]);
         }
     }
     for (size_t i = 0; i < FLIPPER_SETTINGS_APPS_COUNT; i++) {
         if (strcmp(FLIPPER_SETTINGS_APPS[i].name, name) == 0) {
-            FuriThread* th = furi_thread_alloc_ex(name, FLIPPER_SETTINGS_APPS[i].stack_size, app_runner_cb, (void*)&FLIPPER_SETTINGS_APPS[i]);
-            furi_thread_start(th);
-            return true;
+            return launch_entry_locked(&FLIPPER_SETTINGS_APPS[i]);
         }
     }
     printf("[LOADER] App not yet linked: %s\n", name);
+    fflush(stdout);
     return false;
 }
 

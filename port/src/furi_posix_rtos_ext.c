@@ -308,26 +308,62 @@ typedef struct {
     void* ctx;
 } LoopSub;
 
+typedef struct {
+    FuriEventLoopPendingCallback cb;
+    void* ctx;
+} PendingCb;
+
 struct FuriEventLoop {
+    pthread_mutex_t lock;
     volatile bool stopped;
-    LoopSub subs[16];
+    LoopSub subs[32];
     int sub_count;
+    PendingCb pending[32];
+    int pending_head;
+    int pending_tail;
+    int pending_count;
     FuriEventLoopTickCallback tick_cb;
     void* tick_ctx;
     uint32_t tick_ms;
     uint32_t last_tick;
 };
 
+void furi_event_loop_pend_callback(
+    FuriEventLoop* instance,
+    FuriEventLoopPendingCallback callback,
+    void* context) {
+    if (!callback) return;
+    if (!instance) {
+        callback(context);
+        return;
+    }
+    pthread_mutex_lock(&instance->lock);
+    if (instance->pending_count < 32) {
+        instance->pending[instance->pending_tail].cb = callback;
+        instance->pending[instance->pending_tail].ctx = context;
+        instance->pending_tail = (instance->pending_tail + 1) % 32;
+        instance->pending_count++;
+    }
+    pthread_mutex_unlock(&instance->lock);
+}
+
 FuriEventLoop* furi_event_loop_alloc(void) {
-    return calloc(1, sizeof(FuriEventLoop));
+    FuriEventLoop* el = calloc(1, sizeof(FuriEventLoop));
+    pthread_mutex_init(&el->lock, NULL);
+    return el;
 }
 
 void furi_event_loop_free(FuriEventLoop* instance) {
+    if (!instance) return;
+    pthread_mutex_destroy(&instance->lock);
     free(instance);
 }
 
 void furi_event_loop_stop(FuriEventLoop* instance) {
-    if (instance) instance->stopped = true;
+    if (!instance) return;
+    pthread_mutex_lock(&instance->lock);
+    instance->stopped = true;
+    pthread_mutex_unlock(&instance->lock);
 }
 
 void furi_event_loop_subscribe_message_queue(
@@ -336,22 +372,28 @@ void furi_event_loop_subscribe_message_queue(
     FuriEventLoopEvent event,
     FuriEventLoopEventCallback callback,
     void* context) {
-    if (!instance || instance->sub_count >= 16) return;
-    LoopSub* s = &instance->subs[instance->sub_count++];
-    s->obj = message_queue;
-    s->event = event;
-    s->cb = callback;
-    s->ctx = context;
+    if (!instance) return;
+    pthread_mutex_lock(&instance->lock);
+    if (instance->sub_count < 32) {
+        LoopSub* s = &instance->subs[instance->sub_count++];
+        s->obj = message_queue;
+        s->event = event;
+        s->cb = callback;
+        s->ctx = context;
+    }
+    pthread_mutex_unlock(&instance->lock);
 }
 
 void furi_event_loop_unsubscribe(FuriEventLoop* instance, void* object) {
     if (!instance) return;
+    pthread_mutex_lock(&instance->lock);
     for (int i = 0; i < instance->sub_count; i++) {
         if (instance->subs[i].obj == object) {
             instance->subs[i] = instance->subs[--instance->sub_count];
-            return;
+            break;
         }
     }
+    pthread_mutex_unlock(&instance->lock);
 }
 
 void furi_event_loop_tick_set(
@@ -360,29 +402,61 @@ void furi_event_loop_tick_set(
     FuriEventLoopTickCallback callback,
     void* context) {
     if (!instance) return;
+    pthread_mutex_lock(&instance->lock);
     instance->tick_ms = interval;
     instance->tick_cb = callback;
     instance->tick_ctx = context;
     instance->last_tick = furi_get_tick();
+    pthread_mutex_unlock(&instance->lock);
 }
 
 void furi_event_loop_run(FuriEventLoop* instance) {
     if (!instance) return;
+    pthread_mutex_lock(&instance->lock);
     instance->stopped = false;
-    while (!instance->stopped) {
+    pthread_mutex_unlock(&instance->lock);
+    while (1) {
+        pthread_mutex_lock(&instance->lock);
+        if (instance->stopped) {
+            pthread_mutex_unlock(&instance->lock);
+            break;
+        }
+        int n = instance->sub_count;
+        LoopSub local_subs[32];
+        memcpy(local_subs, instance->subs, (size_t)n * sizeof(LoopSub));
+        FuriEventLoopTickCallback tick_cb = instance->tick_cb;
+        void* tick_ctx = instance->tick_ctx;
+        uint32_t tick_ms = instance->tick_ms;
+        uint32_t last_tick = instance->last_tick;
+        pthread_mutex_unlock(&instance->lock);
+
         bool did_work = false;
-        for (int i = 0; i < instance->sub_count; i++) {
-            LoopSub* s = &instance->subs[i];
-            FuriMessageQueue* mq = (FuriMessageQueue*)s->obj;
-            if (mq && furi_message_queue_get_count(mq) > 0 && s->cb) {
+        while (1) {
+            PendingCb pcb = {0};
+            pthread_mutex_lock(&instance->lock);
+            if (instance->pending_count > 0) {
+                pcb = instance->pending[instance->pending_head];
+                instance->pending_head = (instance->pending_head + 1) % 32;
+                instance->pending_count--;
+            }
+            pthread_mutex_unlock(&instance->lock);
+            if (!pcb.cb) break;
+            did_work = true;
+            pcb.cb(pcb.ctx);
+        }
+        for (int i = 0; i < n; i++) {
+            FuriMessageQueue* mq = (FuriMessageQueue*)local_subs[i].obj;
+            if (mq && furi_message_queue_get_count(mq) > 0 && local_subs[i].cb) {
                 did_work = true;
-                s->cb(mq, s->ctx);
+                local_subs[i].cb(mq, local_subs[i].ctx);
             }
         }
         uint32_t now = furi_get_tick();
-        if (instance->tick_cb && instance->tick_ms > 0 && (now - instance->last_tick) >= instance->tick_ms) {
+        if (tick_cb && tick_ms > 0 && (now - last_tick) >= tick_ms) {
+            pthread_mutex_lock(&instance->lock);
             instance->last_tick = now;
-            instance->tick_cb(instance->tick_ctx);
+            pthread_mutex_unlock(&instance->lock);
+            tick_cb(tick_ctx);
             did_work = true;
         }
         if (!did_work) furi_delay_ms(5);
