@@ -93,6 +93,7 @@ gcc -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.new \
   obj_apps/settings_extra/*.o \
   obj_apps/storage_settings/*.o \
   obj_apps/system_settings.o \
+  obj_apps/desktop_settings/*.o \
   obj_apps/archive/*.o \
   obj_services/desktop_srv/*.o \
   obj_services/desktop_view_*.o \

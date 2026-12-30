@@ -510,6 +510,7 @@ extern int32_t notification_settings_app(void* p);
 extern int32_t power_settings_app(void* p);
 extern int32_t storage_settings_app(void* p);
 extern int32_t system_settings_app(void* p);
+extern int32_t desktop_settings_app(void* p);
 
 const FlipperInternalApplication FLIPPER_APPS[] = {
     { subghz_rtl_app,   "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     FlipperInternalApplicationFlagDefault },
@@ -528,6 +529,7 @@ const size_t FLIPPER_APPS_COUNT = sizeof(FLIPPER_APPS) / sizeof(FLIPPER_APPS[0])
 const FlipperInternalApplication FLIPPER_SETTINGS_APPS[] = {
     { bt_pair_settings_app,      "Bluetooth",            "bt_pair",  4096, &I_Bluetooth_Idle_5x8, FlipperInternalApplicationFlagDefault },
     { clock_settings,            "Clock & Alarm",        "clock",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
+    { desktop_settings_app,      "Desktop",              "desktop",  2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { notification_settings_app, "LCD and Notifications","notif",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { storage_settings_app,      "Storage",              "storage",  2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { power_settings_app,        "Power",                "power",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
