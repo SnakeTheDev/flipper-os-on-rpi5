@@ -20,6 +20,10 @@ void fb_linux_close(void);
 int ipc_bridge_start(FuriMessageQueue* input_mq);
 void ipc_bridge_push_frame(const uint8_t* buf_1024);
 float furi_hal_power_get_cpu_temp(void);
+void subghz_sdr_start(int freq_idx);
+void subghz_sdr_set_freq(int freq_idx);
+void subghz_sdr_stop(void);
+void subghz_sdr_get_status(int* rx_count, char* model_out, size_t model_sz);
 
 static uint8_t noop_byte(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) { return 1; }
 static uint8_t noop_gpio(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) { return 1; }
@@ -178,10 +182,16 @@ static void render_frame(Canvas* canvas, ScreenMode mode, int menu_idx, int acti
             canvas_draw_str(canvas, 62, 39, "Level: 1");
             elements_progress_bar(canvas, 62, 43, 58, 0.45f);
         } else if (item->kind == 4) {
-            /* Stock Flipper Sub-GHz Read layout wired for RTL-SDR */
+            /* Stock Flipper Sub-GHz Read layout wired directly to live RTL-SDR Blog V4 (rtl_433) */
             static const char* freqs[] = { "433.92", "315.00", "868.35", "915.00" };
             int fidx = scroll % 4;
             if (fidx < 0) fidx += 4;
+            int rx_count = 0;
+            char model[32] = "";
+            subghz_sdr_get_status(&rx_count, model, sizeof(model));
+            char status_line[48];
+            snprintf(status_line, sizeof(status_line), "RX:%d  %s", rx_count, model);
+
             canvas_set_color(canvas, ColorBlack);
             canvas_set_font(canvas, FontPrimary);
             canvas_draw_str(canvas, 4, 12, "Read");
@@ -189,9 +199,9 @@ static void render_frame(Canvas* canvas, ScreenMode mode, int menu_idx, int acti
             canvas_draw_str_aligned(canvas, 124, 12, AlignRight, AlignBottom, "AM650");
             canvas_draw_line(canvas, 0, 15, 127, 15);
             canvas_set_font(canvas, FontBigNumbers);
-            canvas_draw_str_aligned(canvas, 64, 38, AlignCenter, AlignBottom, freqs[fidx]);
+            canvas_draw_str_aligned(canvas, 64, 37, AlignCenter, AlignBottom, freqs[fidx]);
             canvas_set_font(canvas, FontSecondary);
-            canvas_draw_str_aligned(canvas, 64, 49, AlignCenter, AlignBottom, "MHz  (RTL-SDR RX)");
+            canvas_draw_str_aligned(canvas, 64, 48, AlignCenter, AlignBottom, status_line);
             elements_button_left(canvas, "Config");
             elements_button_right(canvas, "List");
         } else {
@@ -263,12 +273,26 @@ int main(void) {
                 } else if (mode == ScreenMenu) {
                     if (ev.key == InputKeyUp) menu_idx = (menu_idx - 1 + MENU_COUNT) % MENU_COUNT;
                     else if (ev.key == InputKeyDown) menu_idx = (menu_idx + 1) % MENU_COUNT;
-                    else if (ev.key == InputKeyOk) { active_app = menu_idx; scroll = 0; mode = ScreenApp; }
+                    else if (ev.key == InputKeyOk) {
+                        active_app = menu_idx;
+                        scroll = 0;
+                        mode = ScreenApp;
+                        if (MENU[active_app].kind == 4) subghz_sdr_start(0);
+                    }
                     else if (ev.key == InputKeyBack) mode = ScreenDesktop;
                 } else if (mode == ScreenApp) {
-                    if (ev.key == InputKeyBack) mode = ScreenMenu;
-                    else if (ev.key == InputKeyDown || ev.key == InputKeyRight) scroll++;
-                    else if (ev.key == InputKeyUp || ev.key == InputKeyLeft) scroll--;
+                    if (ev.key == InputKeyBack) {
+                        if (active_app >= 0 && MENU[active_app].kind == 4) subghz_sdr_stop();
+                        mode = ScreenMenu;
+                    }
+                    else if (ev.key == InputKeyDown || ev.key == InputKeyRight) {
+                        scroll++;
+                        if (active_app >= 0 && MENU[active_app].kind == 4) subghz_sdr_set_freq(scroll);
+                    }
+                    else if (ev.key == InputKeyUp || ev.key == InputKeyLeft) {
+                        scroll--;
+                        if (active_app >= 0 && MENU[active_app].kind == 4) subghz_sdr_set_freq(scroll);
+                    }
                 }
             }
         } else {

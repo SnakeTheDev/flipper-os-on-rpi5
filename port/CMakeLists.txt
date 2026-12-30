@@ -22,6 +22,7 @@ add_executable(flipperpi_os
     src/hal_linux.c
     src/ipc_bridge.c
     src/storage_posix.c
+    src/subghz_sdr.c
     assets/assets_icons.c
     "${FW_DIR}/furi/core/string.c"
     "${FW_DIR}/furi/core/pubsub.c"
