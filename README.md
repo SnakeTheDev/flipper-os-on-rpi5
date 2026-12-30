@@ -43,9 +43,9 @@ All Pi-specific code lives cleanly outside `flipperzero-firmware` so upstream up
   - Multi-client Unix socket IPC bridge (`/tmp/flipperpi.sock`)
   - POSIX storage backend (`sd_root` → `/ext`, `/any`; `int_root` → `/int`) with path-traversal protection and real `ftruncate()`
   - Linux HAL shims (real RTC + persistent `/int/.rtc_settings`, live Pi 5 CPU temp & `EXT5V_V` USB-PD rail voltage via `vcgencmd`)
-  - Live **RTL-SDR Blog V4** receive-only Sub-GHz backend (`rtl_433`) with `Read` / `Config` (frequency & gain) / `List` views
+  - Live **RTL-SDR Blog V4** receive-only Sub-GHz backend (`rtl_433`) wired into the **real unmodified `Sub-GHz` app** (`Read` / `Read RAW` / `Saved` / `Add Manually` / `Config` — TX cleanly no-ops)
   - **`Settings → Bluetooth`** scanner & pairing app (filters MAC-only entries, strict MAC validation, timeouts, `*` paired markers)
-  - Self-contained atomic build script (`port/build_real_os.sh`) that compiles unmodified upstream `desktop_srv` (animated Dolphin home screen + status bar), `gui_srv`, `dolphin_srv`, `dialogs_srv`, `archive`, `passport`, `about`, and **10/10** stock Settings apps
+  - Self-contained atomic build script (`port/build_real_os.sh`, `-no-pie` so unmodified Flipper `uint32_t` scene-state pointers stay valid on `aarch64`) that compiles unmodified upstream `desktop_srv` (animated Dolphin home screen + status bar), `gui_srv`, `dolphin_srv`, `dialogs_srv`, **all 8/8 main apps** (`Sub-GHz`, `125 kHz RFID`, `NFC`, `Infrared`, `GPIO`, `iButton`, `Bad USB`, `U2F`), `Archive`, `Passport`, and **10/10** stock Settings apps — with **zero** placeholder UIs
 - **Linux companion daemons (`flipperpi/`):**
   - BlueZ D-Bus GATT server (`ble_server.py`) & Flipper Protobuf RPC bridge (`ble_bridge.py`) with real POSIX storage, Remote Control streaming, `system_protobuf_version_request`, `system_update_request`, `system_reboot_request`, and `system_play_audiovisual_alert_request`
   - Hot-plug multi-device `evdev` USB/Bluetooth keyboard daemon (`kbd_input.py`)
@@ -67,7 +67,7 @@ All Pi-specific code lives cleanly outside `flipperzero-firmware` so upstream up
    python3 scripts/assets.py dolphin -s dolphin_internal assets/dolphin/internal ~/flipperpi/port/assets
    python3 scripts/assets.py dolphin -s dolphin_blocking assets/dolphin/blocking ~/flipperpi/port/assets
    ```
-4. Build natively on the Pi 5 (requires `gcc`, `cmake`, `ninja-build`, `python3`, `rtl-sdr`, `rtl-433`):
+4. Build natively on the Pi 5 (requires `gcc`, `cmake`, `ninja-build`, `libmbedtls-dev`, `python3`, `rtl-sdr`, `rtl-433`):
    ```bash
    chmod +x ~/flipperpi/port/build_real_os.sh
    ~/flipperpi/port/build_real_os.sh

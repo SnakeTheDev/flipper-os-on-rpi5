@@ -44,11 +44,33 @@ void furi_hal_nfc_timer_fwt_start(uint32_t fc) { (void)fc; }
 void furi_hal_nfc_timer_fwt_stop(void) {}
 
 /* Plugin / composite API resolver no-ops (dynamic .fal supported_cards plugins not loaded on Linux) */
+#include <storage/storage.h>
 const void* firmware_api_interface = NULL;
 const void* nfc_application_api_interface = NULL;
-int storage_common_copy(void* storage, const char* old_path, const char* new_path) {
-    (void)storage; (void)old_path; (void)new_path;
-    return 0; /* FSE_OK */
+FS_Error storage_common_copy(Storage* storage, const char* old_path, const char* new_path) {
+    if(!storage || !old_path || !new_path) return FSE_INVALID_PARAMETER;
+    File* src = storage_file_alloc(storage);
+    File* dst = storage_file_alloc(storage);
+    FS_Error err = FSE_INTERNAL;
+    if(storage_file_open(src, old_path, FSAM_READ, FSOM_OPEN_EXISTING) &&
+       storage_file_open(dst, new_path, FSAM_WRITE, FSOM_CREATE_ALWAYS)) {
+        uint8_t buf[512];
+        size_t n;
+        err = FSE_OK;
+        while((n = storage_file_read(src, buf, sizeof(buf))) > 0) {
+            if(storage_file_write(dst, buf, n) != n) {
+                err = FSE_INTERNAL;
+                break;
+            }
+        }
+    } else {
+        err = storage_file_get_error(src) != FSE_OK ? storage_file_get_error(src) : storage_file_get_error(dst);
+    }
+    storage_file_close(src);
+    storage_file_close(dst);
+    storage_file_free(src);
+    storage_file_free(dst);
+    return err;
 }
 bool loader_enqueue_launch(void* loader, const char* name, const char* args, int flags) {
     (void)loader; (void)name; (void)args; (void)flags;

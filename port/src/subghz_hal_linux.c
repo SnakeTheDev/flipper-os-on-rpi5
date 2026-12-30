@@ -18,6 +18,20 @@ static FuriHalSubGhzPath g_subghz_path = FuriHalSubGhzPathIsolate;
 static volatile bool g_async_rx_active = false;
 static FuriHalSubGhzCaptureCallback g_async_rx_cb = NULL;
 static void* g_async_rx_ctx = NULL;
+static int g_last_sdr_rx_count = 0;
+
+/* Real RTL-SDR Blog V4 (0bda:2838) receive-only backend from subghz_sdr.c */
+extern void subghz_sdr_start(int freq_idx);
+extern void subghz_sdr_stop(void);
+extern void subghz_sdr_set_freq(int freq_idx);
+extern void subghz_sdr_get_status(int* rx_count, char* model_out, size_t model_sz);
+
+static int freq_to_sdr_idx(uint32_t hz) {
+    if(hz >= 300000000u && hz <= 350000000u) return 1; /* 315.00 MHz */
+    if(hz >= 840000000u && hz <= 890000000u) return 2; /* 868.35 MHz */
+    if(hz >= 890000000u && hz <= 940000000u) return 3; /* 915.00 MHz */
+    return 0; /* 433.92 MHz */
+}
 
 /* SPI handle placeholder for CC1101 internal device */
 const FuriHalSpiBusHandle furi_hal_spi_bus_handle_subghz = {0};
@@ -47,7 +61,16 @@ void furi_hal_subghz_rx(void) {}
 /* TX cleanly no-ops on receive-only RTL-SDR hardware */
 bool furi_hal_subghz_tx(void) { return false; }
 
-float furi_hal_subghz_get_rssi(void) { return -96.0f; }
+float furi_hal_subghz_get_rssi(void) {
+    int rx = 0;
+    char model[32];
+    subghz_sdr_get_status(&rx, model, sizeof(model));
+    if(rx > g_last_sdr_rx_count) {
+        g_last_sdr_rx_count = rx;
+        return -42.0f; /* Active signal decoded by rtl_433 */
+    }
+    return -94.0f;
+}
 uint8_t furi_hal_subghz_get_lqi(void) { return 0; }
 
 bool furi_hal_subghz_is_frequency_valid(uint32_t value) {
@@ -65,11 +88,13 @@ uint32_t furi_hal_subghz_set_frequency_and_path(uint32_t value) {
     } else {
         g_subghz_path = FuriHalSubGhzPath868;
     }
+    if(g_async_rx_active) subghz_sdr_set_freq(freq_to_sdr_idx(value));
     return g_subghz_freq;
 }
 
 uint32_t furi_hal_subghz_set_frequency(uint32_t value) {
     g_subghz_freq = value;
+    if(g_async_rx_active) subghz_sdr_set_freq(freq_to_sdr_idx(value));
     return g_subghz_freq;
 }
 
@@ -79,12 +104,14 @@ void furi_hal_subghz_start_async_rx(FuriHalSubGhzCaptureCallback callback, void*
     g_async_rx_cb = callback;
     g_async_rx_ctx = context;
     g_async_rx_active = true;
+    subghz_sdr_start(freq_to_sdr_idx(g_subghz_freq));
 }
 
 void furi_hal_subghz_stop_async_rx(void) {
     g_async_rx_active = false;
     g_async_rx_cb = NULL;
     g_async_rx_ctx = NULL;
+    subghz_sdr_stop();
 }
 
 bool furi_hal_subghz_start_async_tx(FuriHalSubGhzAsyncTxCallback callback, void* context) {
