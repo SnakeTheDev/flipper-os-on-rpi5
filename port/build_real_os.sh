@@ -15,6 +15,7 @@ INC=(
   -I"$FW_DIR/lib/subghz" -I"$FW_DIR/lib/drivers"
   -I"$FW_DIR/lib/infrared" -I"$FW_DIR/lib/infrared/encoder_decoder" -I"$FW_DIR/lib/infrared/signal" -I"$FW_DIR/lib/infrared/worker"
   -I"$FW_DIR/lib/ble_profile" -I"$FW_DIR/targets/f7/ble_glue"
+  -I"$FW_DIR/lib/nfc" -I"$FW_DIR/lib/bit_lib" -I"$FW_DIR/lib/flipper_application"
   -I"$FW_DIR/lib/mlib" -I"$FW_DIR/lib/u8g2"
   -I"$FW_DIR/applications/services"
   -I"$FW_DIR/applications/main"
@@ -82,6 +83,8 @@ mkdir -p obj_apps/settings_extra
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/value_index.c" -o obj_apps/settings_extra/value_index.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/services/gui/modules/button_panel.c" -o obj_apps/settings_extra/button_panel.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/services/gui/modules/button_menu.c" -o obj_apps/settings_extra/button_menu.o
+gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/services/gui/modules/text_box.c" -o obj_apps/settings_extra/text_box.o
+gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/args.c" -o obj_apps/settings_extra/args.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/settings_helpers/submenu_based.c" -o obj_apps/settings_extra/submenu_based.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/services/locale/locale.c" -o obj_apps/settings_extra/locale.o
 for f in "$FW_DIR"/applications/settings/clock_settings/*.c \
@@ -124,6 +127,14 @@ compile_dir obj_apps/u2f "$FW_DIR/applications/main/u2f" \
   $(find "$FW_DIR/applications/main/u2f" -name "*.c" | sort)
 compile_dir obj_apps/bad_usb "$FW_DIR/applications/main/bad_usb" \
   $(find "$FW_DIR/applications/main/bad_usb" -name "*.c" | sort)
+compile_dir obj_apps/nfc "$FW_DIR/applications/main/nfc" \
+  $(find "$FW_DIR/applications/main/nfc" -name "*.c" ! -path "*/plugins/*" ! -name "*cli*.c" | sort)
+compile_dir obj_apps/lib_nfc "$FW_DIR/lib/nfc" \
+  $(find "$FW_DIR/lib/nfc" -name "*.c" | sort)
+compile_dir obj_apps/lib_bit_lib "$FW_DIR/lib/bit_lib" \
+  "$FW_DIR/lib/toolbox/bit_buffer.c" \
+  "$FW_DIR/lib/toolbox/simple_array.c" \
+  "$FW_DIR/lib/toolbox/keys_dict.c"
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/name_generator.c" -o obj_apps/settings_extra/name_generator.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/protocols/protocol_dict.c" -o obj_apps/settings_extra/protocol_dict.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/pretty_format.c" -o obj_apps/settings_extra/pretty_format.o
@@ -139,6 +150,7 @@ gcc "${CFLAGS[@]}" "${INC[@]}" -c src/furi_rtos_posix.c    -o obj_services/furi_
 gcc "${CFLAGS[@]}" "${INC[@]}" -c src/storage_posix.c      -o obj_services/storage_posix.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c src/hw_workers_linux.c   -o obj_services/hw_workers_linux.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c src/subghz_hal_linux.c   -o obj_services/subghz_hal_linux.o
+gcc "${CFLAGS[@]}" "${INC[@]}" -c src/nfc_hal_linux.c      -o obj_services/nfc_hal_linux.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/saved_struct.c" -o obj_services/saved_struct.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/path.c"         -o obj_services/path.o
 gcc -std=gnu11 -O2 -I"$FW_DIR/lib/heatshrink" -c "$FW_DIR/lib/heatshrink/heatshrink_encoder.c" -o obj_services/heatshrink_encoder.o
@@ -155,6 +167,7 @@ gcc -no-pie -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.ne
   obj_services/storage_posix.o \
   obj_services/hw_workers_linux.o \
   obj_services/subghz_hal_linux.o \
+  obj_services/nfc_hal_linux.o \
   obj_services/saved_struct.o \
   obj_services/path.o \
   build/CMakeFiles/flipperpi_os.dir/assets/assets_icons.c.o \
@@ -215,6 +228,9 @@ gcc -no-pie -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.ne
   obj_apps/lib_infrared/*.o \
   obj_apps/u2f/*.o \
   obj_apps/bad_usb/*.o \
+  obj_apps/nfc/*.o \
+  obj_apps/lib_nfc/*.o \
+  obj_apps/lib_bit_lib/*.o \
   obj_apps/archive/*.o \
   obj_services/desktop_srv/*.o \
   obj_services/desktop_view_*.o \
