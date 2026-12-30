@@ -55,8 +55,10 @@ fi
 
 git submodule update --init --depth 1 lib/mlib lib/heatshrink
 
-echo "[UPDATE] Re-generating Flipper assets_icons..."
+echo "[UPDATE] Re-generating Flipper assets_icons and Dolphin animations..."
 python3 scripts/assets.py icons assets/icons "$PORT_DIR/assets"
+python3 scripts/assets.py dolphin -s dolphin_internal assets/dolphin/internal "$PORT_DIR/assets"
+python3 scripts/assets.py dolphin -s dolphin_blocking assets/dolphin/blocking "$PORT_DIR/assets"
 
 echo "[UPDATE] Rebuilding flipperpi_real_os (all Pi additions in port/ preserved)..."
 bash "$PORT_DIR/build_real_os.sh"
