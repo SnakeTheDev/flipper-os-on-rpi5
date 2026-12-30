@@ -234,6 +234,7 @@ void loader_show_menu(void* loader) {
 /* ---------- Real Flipper u8g2 display setup hooked to Linux framebuffer ---------- */
 extern void fb_linux_present(const uint8_t* u8g2_buf_1024);
 extern void ipc_bridge_push_frame(const uint8_t* buf_1024);
+extern bool ipc_bridge_vdisp_active(void);
 static uint8_t* g_u8g2_buf_ptr = NULL;
 static uint8_t g_prev_buf[1024];
 
@@ -250,6 +251,7 @@ static uint8_t flipper_display_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, vo
     if (msg == U8X8_MSG_DISPLAY_SETUP_MEMORY) {
         u8x8_d_helper_display_setup_memory(u8x8, &flipper_display_info);
     } else if (msg == U8X8_MSG_DISPLAY_REFRESH && g_u8g2_buf_ptr) {
+        if (ipc_bridge_vdisp_active()) return 1;
         if (memcmp(g_u8g2_buf_ptr, g_prev_buf, 1024) != 0) {
             memcpy(g_prev_buf, g_u8g2_buf_ptr, 1024);
             fb_linux_present(g_u8g2_buf_ptr);
@@ -501,14 +503,14 @@ static int32_t ibutton_stub_app(void* p){ (void)p; return show_hw_dialog("iButto
 static int32_t badusb_stub_app(void* p) { (void)p; return show_hw_dialog("Bad USB", "Enable dwc2 USB", "gadget overlay"); }
 static int32_t u2f_stub_app(void* p)    { (void)p; return show_hw_dialog("U2F", "Enable dwc2 USB", "HID gadget"); }
 
-/* Real Flipper /ext file browser for the "Apps" menu entry */
+/* Real Flipper /ext/apps file browser for the "Apps" menu entry */
 static int32_t apps_browser_app(void* p) {
     (void)p;
     DialogsApp* dialogs = furi_record_open(RECORD_DIALOGS);
-    FuriString* path = furi_string_alloc_set("/ext");
+    FuriString* path = furi_string_alloc_set("/ext/apps");
     DialogsFileBrowserOptions opts;
     dialog_file_browser_set_basic_options(&opts, "", &I_file_10px);
-    opts.base_path = "/ext";
+    opts.base_path = "/ext/apps";
     opts.hide_dot_files = true;
     dialog_file_browser_show(dialogs, path, path, &opts);
     furi_string_free(path);

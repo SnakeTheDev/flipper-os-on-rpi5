@@ -16,12 +16,56 @@ static int clients[MAX_CLIENTS];
 static pthread_mutex_t clients_lock = PTHREAD_MUTEX_INITIALIZER;
 static FuriMessageQueue* g_input_mq = NULL;
 static uint8_t g_last_frame[1024];
+static uint8_t g_vdisp_buf[1024];
+static volatile bool g_vdisp_active = false;
+extern void fb_linux_present(const uint8_t* u8g2_buf_1024);
+
+bool ipc_bridge_vdisp_active(void) {
+    return g_vdisp_active;
+}
+
+static void broadcast_frame(const uint8_t* buf_1024) {
+    memcpy(g_last_frame, buf_1024, 1024);
+    pthread_mutex_lock(&clients_lock);
+    for (int i = 0; i < MAX_CLIENTS; i++) {
+        if (clients[i] >= 0) {
+            if (send(clients[i], buf_1024, 1024, MSG_DONTWAIT | MSG_NOSIGNAL) != 1024) {
+                close(clients[i]);
+                clients[i] = -1;
+            }
+        }
+    }
+    pthread_mutex_unlock(&clients_lock);
+}
 
 static void* client_reader(void* arg) {
     int cfd = *(int*)arg;
     free(arg);
     uint8_t cmd;
     while (recv(cfd, &cmd, 1, 0) == 1) {
+        if (cmd == 'V') {
+            /* Virtual display frame: 1024 raw u8g2 bytes (e.g., official Android app update screen) */
+            size_t got = 0;
+            while (got < 1024) {
+                ssize_t r = recv(cfd, g_vdisp_buf + got, 1024 - got, 0);
+                if (r <= 0) break;
+                got += (size_t)r;
+            }
+            if (got == 1024) {
+                g_vdisp_active = true;
+                fb_linux_present(g_vdisp_buf);
+                broadcast_frame(g_vdisp_buf);
+                printf("[VDISP] Virtual display frame rendered (1024B)\n");
+                fflush(stdout);
+            }
+            continue;
+        }
+        if (cmd == 'v') {
+            g_vdisp_active = false;
+            printf("[VDISP] Virtual display stopped\n");
+            fflush(stdout);
+            continue;
+        }
         InputEvent ev = { .type = InputTypePress };
         switch (cmd) {
             case 'U': ev.key = InputKeyUp; break;
@@ -103,15 +147,6 @@ int ipc_bridge_start(FuriMessageQueue* input_mq) {
 }
 
 void ipc_bridge_push_frame(const uint8_t* buf_1024) {
-    memcpy(g_last_frame, buf_1024, 1024);
-    pthread_mutex_lock(&clients_lock);
-    for (int i = 0; i < MAX_CLIENTS; i++) {
-        if (clients[i] >= 0) {
-            if (send(clients[i], buf_1024, 1024, MSG_DONTWAIT | MSG_NOSIGNAL) != 1024) {
-                close(clients[i]);
-                clients[i] = -1;
-            }
-        }
-    }
-    pthread_mutex_unlock(&clients_lock);
+    if (g_vdisp_active) return;
+    broadcast_frame(buf_1024);
 }

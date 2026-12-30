@@ -341,11 +341,17 @@ class NativeOSBridge:
             self.streaming = False
 
         elif which == "gui_start_virtual_display_request":
-            print("[RPC] start_virtual_display (accepted)")
+            frame = req.gui_start_virtual_display_request.first_frame.data
+            if len(frame) == 1024:
+                print("[RPC] start_virtual_display -> rendering 1024B update frame")
+                self.send_key(b"V" + frame)
+            else:
+                print(f"[RPC] start_virtual_display (frame len={len(frame)})")
             resp.empty.SetInParent()
 
         elif which == "gui_stop_virtual_display_request":
-            print("[RPC] stop_virtual_display (accepted)")
+            print("[RPC] stop_virtual_display -> clearing virtual display")
+            self.send_key(b"v")
             resp.empty.SetInParent()
 
         elif which == "gui_send_input_event_request":
@@ -512,6 +518,7 @@ class NativeOSBridge:
 
         elif which == "stop_session":
             self.streaming = False
+            self.send_key(b"v")
             for _, entry in list(self.write_handles.items()):
                 try:
                     entry[0].close()
