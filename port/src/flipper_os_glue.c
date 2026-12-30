@@ -81,6 +81,11 @@ const char* furi_hal_region_get_name(void) {
 }
 
 /* ---------- Real Flipper u8g2 display setup hooked to Linux framebuffer ---------- */
+extern void fb_linux_present(const uint8_t* u8g2_buf_1024);
+extern void ipc_bridge_push_frame(const uint8_t* buf_1024);
+static uint8_t* g_u8g2_buf_ptr = NULL;
+static uint8_t g_prev_buf[1024];
+
 static uint8_t noop_byte(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) { (void)u8x8; (void)msg; (void)arg_int; (void)arg_ptr; return 1; }
 static uint8_t noop_gpio(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) { (void)u8x8; (void)msg; (void)arg_int; (void)arg_ptr; return 1; }
 static const u8x8_display_info_t flipper_display_info = {
@@ -90,9 +95,15 @@ static const u8x8_display_info_t flipper_display_info = {
     .pixel_height = 64,
 };
 static uint8_t flipper_display_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) {
-    (void)arg_ptr;
+    (void)arg_int; (void)arg_ptr;
     if (msg == U8X8_MSG_DISPLAY_SETUP_MEMORY) {
         u8x8_d_helper_display_setup_memory(u8x8, &flipper_display_info);
+    } else if (msg == U8X8_MSG_DISPLAY_REFRESH && g_u8g2_buf_ptr) {
+        if (memcmp(g_u8g2_buf_ptr, g_prev_buf, 1024) != 0) {
+            memcpy(g_prev_buf, g_u8g2_buf_ptr, 1024);
+            fb_linux_present(g_u8g2_buf_ptr);
+            ipc_bridge_push_frame(g_u8g2_buf_ptr);
+        }
     }
     return 1;
 }
@@ -106,6 +117,7 @@ void u8g2_Setup_st756x_flipper(
     uint8_t tile_buf_height;
     u8g2_SetupDisplay(u8g2, flipper_display_cb, u8x8_cad_001, noop_byte, noop_gpio);
     uint8_t* buf_ptr = u8g2_m_16_8_f(&tile_buf_height);
+    g_u8g2_buf_ptr = buf_ptr;
     u8g2_SetupBuffer(u8g2, buf_ptr, tile_buf_height, u8g2_ll_hvline_vertical_top_lsb, rotation);
 }
 
@@ -143,10 +155,6 @@ const size_t FLIPPER_APPS_COUNT = sizeof(FLIPPER_APPS) / sizeof(FLIPPER_APPS[0])
 
 const FlipperAppEntry FLIPPER_SETTINGS_APPS[] = {
     { about_settings_app,        "About",        "about",        2048, &I_settings_10px, 0 },
-    { desktop_settings_app,      "Desktop",      "desktop",      2048, &I_settings_10px, 0 },
-    { notification_settings_app, "LCD & Notif",  "notification", 2048, &I_settings_10px, 0 },
-    { power_settings_app,        "Power",        "power",        2048, &I_settings_10px, 0 },
-    { clock_settings_app,        "Clock",        "clock",        2048, &I_settings_10px, 0 },
 };
 const size_t FLIPPER_SETTINGS_APPS_COUNT = sizeof(FLIPPER_SETTINGS_APPS) / sizeof(FLIPPER_SETTINGS_APPS[0]);
 
@@ -161,3 +169,7 @@ bool loader_start_with_gui_error(void* loader, const char* name, const char* arg
 
 /* ---------- Real Flipper archive_app stub only for missing external .fap loader ---------- */
 void archive_favorites_handle_setting_pin_unpin(void* file_path) { (void)file_path; }
+void notification_message(void* app, const void* seq) { (void)app; (void)seq; }
+void notification_internal_message(void* app, const void* seq) { (void)app; (void)seq; }
+void notification_message_save_settings(void* app) { (void)app; }
+const char* storage_file_get_error_desc(File* file) { (void)file; return "OK"; }

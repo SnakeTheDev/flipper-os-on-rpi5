@@ -53,8 +53,12 @@ void furi_log_tx(const uint8_t* data, size_t size) {
     if (data && size) fwrite(data, 1, size, stderr);
 }
 
+#include <execinfo.h>
 void __attribute__((noreturn)) __furi_crash_implementation(void) {
-    fprintf(stderr, "\n[FURI CRASH]\n");
+    fprintf(stderr, "\n[FURI CRASH] backtrace:\n");
+    void* bt[16];
+    int n = backtrace(bt, 16);
+    backtrace_symbols_fd(bt, n, 2);
     abort();
 }
 
