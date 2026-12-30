@@ -267,3 +267,8 @@ FS_Error storage_sd_status(Storage* storage) {
     (void)storage;
     return FSE_OK;
 }
+
+void storage_common_resolve_path_and_ensure_app_directory(Storage* storage, FuriString* path) {
+    (void)storage;
+    (void)path;
+}

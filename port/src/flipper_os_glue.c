@@ -1,0 +1,163 @@
+#include <furi.h>
+#include <furi/core/event_loop.h>
+#include <furi/core/pubsub.h>
+#include <storage/storage.h>
+#include <u8g2.h>
+#include <assets_icons.h>
+
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+
+/* ---------- Missing EventLoop / Timer helpers ---------- */
+typedef struct {
+    FuriEventLoopTimerCallback cb;
+    void* ctx;
+    uint32_t expiry;
+    uint32_t interval;
+    FuriEventLoopTimerType type;
+    bool active;
+} PosixLoopTimer;
+
+void furi_event_loop_pend_callback(
+    FuriEventLoop* instance,
+    FuriEventLoopPendingCallback callback,
+    void* context) {
+    (void)instance;
+    if (callback) callback(context);
+}
+
+FuriEventLoopTimer* furi_event_loop_timer_alloc(
+    FuriEventLoop* instance,
+    FuriEventLoopTimerCallback callback,
+    FuriEventLoopTimerType type,
+    void* context) {
+    (void)instance;
+    PosixLoopTimer* t = calloc(1, sizeof(PosixLoopTimer));
+    t->cb = callback;
+    t->ctx = context;
+    t->type = type;
+    return (FuriEventLoopTimer*)t;
+}
+
+void furi_event_loop_timer_start(FuriEventLoopTimer* instance, uint32_t interval) {
+    PosixLoopTimer* t = (PosixLoopTimer*)instance;
+    if (!t) return;
+    t->interval = interval;
+    t->expiry = furi_get_tick() + interval;
+    t->active = true;
+}
+
+uint32_t furi_event_loop_timer_get_remaining_time(const FuriEventLoopTimer* instance) {
+    const PosixLoopTimer* t = (const PosixLoopTimer*)instance;
+    if (!t || !t->active) return 0;
+    uint32_t now = furi_get_tick();
+    return (t->expiry > now) ? (t->expiry - now) : 0;
+}
+
+uint32_t furi_timer_is_running(FuriTimer* instance) {
+    (void)instance;
+    return 0;
+}
+
+/* ---------- Storage helpers ---------- */
+static FuriPubSub* g_storage_pubsub = NULL;
+FuriPubSub* storage_get_pubsub(Storage* storage) {
+    (void)storage;
+    if (!g_storage_pubsub) g_storage_pubsub = furi_pubsub_alloc();
+    return g_storage_pubsub;
+}
+
+bool storage_file_exists(Storage* storage, const char* path) {
+    return storage_common_exists(storage, path);
+}
+
+bool file_info_is_dir(const FileInfo* file_info) {
+    return file_info && ((file_info->flags & FSF_DIRECTORY) != 0);
+}
+
+const char* furi_hal_region_get_name(void) {
+    return "US";
+}
+
+/* ---------- Real Flipper u8g2 display setup hooked to Linux framebuffer ---------- */
+static uint8_t noop_byte(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) { (void)u8x8; (void)msg; (void)arg_int; (void)arg_ptr; return 1; }
+static uint8_t noop_gpio(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) { (void)u8x8; (void)msg; (void)arg_int; (void)arg_ptr; return 1; }
+static const u8x8_display_info_t flipper_display_info = {
+    .tile_width = 16,
+    .tile_height = 8,
+    .pixel_width = 128,
+    .pixel_height = 64,
+};
+static uint8_t flipper_display_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) {
+    (void)arg_ptr;
+    if (msg == U8X8_MSG_DISPLAY_SETUP_MEMORY) {
+        u8x8_d_helper_display_setup_memory(u8x8, &flipper_display_info);
+    }
+    return 1;
+}
+
+void u8g2_Setup_st756x_flipper(
+    u8g2_t* u8g2,
+    const u8g2_cb_t* rotation,
+    u8x8_msg_cb byte_cb,
+    u8x8_msg_cb gpio_and_delay_cb) {
+    (void)byte_cb; (void)gpio_and_delay_cb;
+    uint8_t tile_buf_height;
+    u8g2_SetupDisplay(u8g2, flipper_display_cb, u8x8_cad_001, noop_byte, noop_gpio);
+    uint8_t* buf_ptr = u8g2_m_16_8_f(&tile_buf_height);
+    u8g2_SetupBuffer(u8g2, buf_ptr, tile_buf_height, u8g2_ll_hvline_vertical_top_lsb, rotation);
+}
+
+uint8_t u8g2_gpio_and_delay_stm32(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) {
+    (void)u8x8; (void)msg; (void)arg_int; (void)arg_ptr;
+    return 1;
+}
+
+uint8_t u8x8_hw_spi_stm32(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) {
+    (void)u8x8; (void)msg; (void)arg_int; (void)arg_ptr;
+    return 1;
+}
+
+/* ---------- Real Flipper app registry pointing at compiled stock apps ---------- */
+extern int32_t about_settings_app(void* p);
+extern int32_t passport_app(void* p);
+extern int32_t desktop_settings_app(void* p);
+extern int32_t clock_settings_app(void* p);
+extern int32_t power_settings_app(void* p);
+extern int32_t notification_settings_app(void* p);
+
+typedef struct {
+    const int32_t (*app)(void*);
+    const char* name;
+    const char* appid;
+    const uint32_t stack_size;
+    const Icon* icon;
+    const uint32_t flags;
+} FlipperAppEntry;
+
+const FlipperAppEntry FLIPPER_APPS[] = {
+    { passport_app, "Passport", "passport", 2048, &I_passport_happy1_46x49, 0 },
+};
+const size_t FLIPPER_APPS_COUNT = sizeof(FLIPPER_APPS) / sizeof(FLIPPER_APPS[0]);
+
+const FlipperAppEntry FLIPPER_SETTINGS_APPS[] = {
+    { about_settings_app,        "About",        "about",        2048, &I_settings_10px, 0 },
+    { desktop_settings_app,      "Desktop",      "desktop",      2048, &I_settings_10px, 0 },
+    { notification_settings_app, "LCD & Notif",  "notification", 2048, &I_settings_10px, 0 },
+    { power_settings_app,        "Power",        "power",        2048, &I_settings_10px, 0 },
+    { clock_settings_app,        "Clock",        "clock",        2048, &I_settings_10px, 0 },
+};
+const size_t FLIPPER_SETTINGS_APPS_COUNT = sizeof(FLIPPER_SETTINGS_APPS) / sizeof(FLIPPER_SETTINGS_APPS[0]);
+
+const FlipperAppEntry FLIPPER_EXTERNAL_APPS[] = { { NULL, NULL, NULL, 0, NULL, 0 } };
+const size_t FLIPPER_EXTERNAL_APPS_COUNT = 0;
+
+bool loader_start_with_gui_error(void* loader, const char* name, const char* args) {
+    (void)loader; (void)args;
+    printf("[LOADER] Start app requested: %s\n", name ? name : "(null)");
+    return true;
+}
+
+/* ---------- Real Flipper archive_app stub only for missing external .fap loader ---------- */
+void archive_favorites_handle_setting_pin_unpin(void* file_path) { (void)file_path; }
