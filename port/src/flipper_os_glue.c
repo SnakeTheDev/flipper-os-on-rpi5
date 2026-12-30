@@ -79,11 +79,48 @@ void furi_event_loop_timer_stop(FuriEventLoopTimer* instance) {
 /* ---------- Notification & Power glue for real stock Settings apps ---------- */
 #include <notification/notification_messages.h>
 #include <power/power_service/power.h>
-const NotificationMessage message_note_c5 = {
-    .type = NotificationMessageTypeSoundOn,
-    .data.sound.frequency = 523.25f,
-    .data.sound.volume = 0.0f,
-};
+const NotificationMessage message_note_c5 = { .type = NotificationMessageTypeSoundOn, .data.sound = { 523.25f, 0.0f } };
+const NotificationMessage message_note_c4 = { .type = NotificationMessageTypeSoundOn, .data.sound = { 261.63f, 0.0f } };
+const NotificationMessage message_note_e4 = { .type = NotificationMessageTypeSoundOn, .data.sound = { 329.63f, 0.0f } };
+const NotificationMessage message_note_g4 = { .type = NotificationMessageTypeSoundOn, .data.sound = { 392.00f, 0.0f } };
+const NotificationMessage message_note_e5 = { .type = NotificationMessageTypeSoundOn, .data.sound = { 659.25f, 0.0f } };
+const NotificationMessage message_note_g5 = { .type = NotificationMessageTypeSoundOn, .data.sound = { 783.99f, 0.0f } };
+const NotificationMessage message_note_c6 = { .type = NotificationMessageTypeSoundOn, .data.sound = { 1046.50f, 0.0f } };
+const NotificationMessage message_note_c7 = { .type = NotificationMessageTypeSoundOn, .data.sound = { 2093.00f, 0.0f } };
+
+#include <sys/statvfs.h>
+FS_Error storage_sd_info(Storage* storage, SDInfo* info) {
+    (void)storage;
+    if (!info) return FSE_INVALID_PARAMETER;
+    memset(info, 0, sizeof(*info));
+    struct statvfs sv;
+    if (statvfs("/home/pi/flipperpi/sd_root", &sv) == 0) {
+        info->kb_total = (uint64_t)sv.f_blocks * sv.f_frsize / 1024ULL;
+        info->kb_free = (uint64_t)sv.f_bfree * sv.f_frsize / 1024ULL;
+        info->cluster_size = (uint16_t)sv.f_frsize;
+        info->sector_size = 512;
+        info->fs_type = FST_FAT32;
+        snprintf(info->label, sizeof(info->label), "FLIPPERPI");
+        return FSE_OK;
+    }
+    return FSE_INTERNAL;
+}
+const char* sd_api_get_fs_type_text(SDFsType fs_type) {
+    (void)fs_type;
+    return "ext4 (POSIX)";
+}
+const char* storage_error_get_desc(FS_Error error_id) {
+    switch (error_id) {
+    case FSE_OK: return "OK";
+    case FSE_NOT_READY: return "Not ready";
+    case FSE_EXIST: return "Already exists";
+    case FSE_NOT_EXIST: return "Does not exist";
+    default: return "Error";
+    }
+}
+FS_Error storage_sd_format(Storage* storage) { (void)storage; return FSE_NOT_READY; }
+FS_Error storage_sd_mount(Storage* storage) { (void)storage; return FSE_OK; }
+FS_Error storage_sd_unmount(Storage* storage) { (void)storage; return FSE_NOT_READY; }
 
 void power_get_info(Power* power, PowerInfo* info) {
     (void)power;
@@ -437,6 +474,7 @@ extern int32_t bt_pair_settings_app(void* p);
 extern int32_t clock_settings(void* p);
 extern int32_t notification_settings_app(void* p);
 extern int32_t power_settings_app(void* p);
+extern int32_t storage_settings_app(void* p);
 
 const FlipperInternalApplication FLIPPER_APPS[] = {
     { subghz_rtl_app,   "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     FlipperInternalApplicationFlagDefault },
@@ -455,6 +493,7 @@ const FlipperInternalApplication FLIPPER_SETTINGS_APPS[] = {
     { bt_pair_settings_app,      "Bluetooth",            "bt_pair",  4096, &I_Bluetooth_Idle_5x8, FlipperInternalApplicationFlagDefault },
     { clock_settings,            "Clock & Alarm",        "clock",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { notification_settings_app, "LCD and Notifications","notif",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
+    { storage_settings_app,      "Storage",              "storage",  2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { power_settings_app,        "Power",                "power",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { about_settings_app,        "About",                "about",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
 };
@@ -540,5 +579,6 @@ bool loader_start_with_gui_error(void* loader, const char* name, const char* arg
 void archive_favorites_handle_setting_pin_unpin(void* file_path) { (void)file_path; }
 void notification_message(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
 void notification_internal_message(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
+void notification_message_block(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
 void notification_message_save_settings(NotificationApp* app) { (void)app; }
 const char* storage_file_get_error_desc(File* file) { (void)file; return "OK"; }

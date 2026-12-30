@@ -87,6 +87,7 @@ gcc -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.new \
   obj_apps/about.o \
   obj_apps/notification_settings_app.o \
   obj_apps/settings_extra/*.o \
+  obj_apps/storage_settings/*.o \
   -lpthread -lm -lrt
 
 mv -f build/flipperpi_real_os.new build/flipperpi_real_os

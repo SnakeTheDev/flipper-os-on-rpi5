@@ -8,6 +8,7 @@ typedef enum {
     FuriHalRtcFlagStealthMode = (1 << 1),
     FuriHalRtcFlagLock = (1 << 2),
     FuriHalRtcFlagHandOrient = (1 << 3),
+    FuriHalRtcFlagStorageFormatInternal = (1 << 4),
 } FuriHalRtcFlag;
 
 typedef enum {
@@ -46,6 +47,7 @@ static inline bool furi_hal_rtc_get_alarm(DateTime* datetime) { (void)datetime; 
 static inline void furi_hal_rtc_set_datetime(DateTime* datetime) { (void)datetime; }
 static inline void furi_hal_rtc_set_flag(FuriHalRtcFlag flag) { (void)flag; }
 static inline void furi_hal_rtc_reset_flag(FuriHalRtcFlag flag) { (void)flag; }
+static inline void furi_hal_rtc_reset_registers(void) {}
 static inline void furi_hal_rtc_set_locale_timeformat(FuriHalRtcLocaleTimeFormat format) { (void)format; }
 static inline void furi_hal_rtc_set_locale_dateformat(FuriHalRtcLocaleDateFormat format) { (void)format; }
 static inline void furi_hal_rtc_set_locale_units(FuriHalRtcLocaleUnits units) { (void)units; }
