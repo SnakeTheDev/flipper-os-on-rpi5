@@ -126,8 +126,30 @@ class NativeOSBridge:
         self.last_frame = bytes(1024)
         self.streaming = False
         self.rx_buf = bytearray()
-        self.write_handles = {}  # command_id -> file handle
+        self.write_handles = {}  # command_id -> (file handle, host_path, bytes_written)
+        self.pending_update_ref = None
+        self.update_running = False
+        self.update_lock = threading.Lock()
         threading.Thread(target=self._ipc_loop, daemon=True).start()
+
+    def _start_update_async(self, ref: str):
+        with self.update_lock:
+            if self.update_running:
+                print(f"[UPDATE] Already running, ignoring duplicate trigger for ref={ref}")
+                return
+            self.update_running = True
+            self.pending_update_ref = None
+        def _worker():
+            try:
+                if os.path.isfile(UPDATE_SCRIPT):
+                    print(f"[UPDATE] Launching {UPDATE_SCRIPT} {ref}")
+                    subprocess.run(["bash", UPDATE_SCRIPT, ref], check=False)
+                else:
+                    print(f"[UPDATE] Warning: {UPDATE_SCRIPT} missing")
+            finally:
+                with self.update_lock:
+                    self.update_running = False
+        threading.Thread(target=_worker, daemon=True).start()
 
     def _ipc_loop(self):
         while True:
@@ -188,8 +210,8 @@ class NativeOSBridge:
     def _handle_storage_write(self, req: flipper_pb2.Main, resp: flipper_pb2.Main):
         cid = req.command_id
         wr = req.storage_write_request
-        fh = self.write_handles.get(cid)
-        if fh is None:
+        entry = self.write_handles.get(cid)
+        if entry is None:
             host = resolve_storage_path(wr.path)
             if host is None:
                 resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
@@ -202,12 +224,16 @@ class NativeOSBridge:
                 resp.command_status = flipper_pb2.ERROR_STORAGE_INTERNAL
                 self.send_fn(frame_pb(resp))
                 return
-            self.write_handles[cid] = fh
+            entry = [fh, wr.path, 0]
+            self.write_handles[cid] = entry
+            print(f"[RPC] write open id={cid} path={wr.path}")
         if wr.file.data:
-            fh.write(wr.file.data)
+            entry[0].write(wr.file.data)
+            entry[2] += len(wr.file.data)
         if not req.has_next:
-            fh.close()
+            entry[0].close()
             self.write_handles.pop(cid, None)
+            print(f"[RPC] write close id={cid} path={entry[1]} bytes={entry[2]}")
             self.send_fn(frame_pb(resp))
 
     def _handle_msg(self, payload: bytes):
@@ -268,23 +294,19 @@ class NativeOSBridge:
             manifest = (req.system_update_request.update_manifest or "").strip()
             host = resolve_storage_path(manifest)
             if host is None:
+                print(f"[UPDATE] Rejected invalid path: {manifest}")
                 resp.system_update_response.code = system_pb2.UpdateResponse.ManifestPathInvalid
             elif not os.path.isdir(os.path.dirname(host)):
+                print(f"[UPDATE] Rejected missing folder: {manifest}")
                 resp.system_update_response.code = system_pb2.UpdateResponse.ManifestFolderNotFound
             elif not os.path.isfile(host):
+                print(f"[UPDATE] Rejected missing manifest: {manifest}")
                 resp.system_update_response.code = system_pb2.UpdateResponse.ManifestInvalid
             else:
                 ref = parse_update_ref(host)
-                print(f"[UPDATE] Accepted manifest={manifest} -> ref={ref}")
+                print(f"[UPDATE] Staged manifest={manifest} -> ref={ref} (waiting for RebootMode.UPDATE)")
                 resp.system_update_response.code = system_pb2.UpdateResponse.OK
                 self.pending_update_ref = ref
-                if os.path.isfile(UPDATE_SCRIPT):
-                    def _run_update(target_ref):
-                        time.sleep(0.5)
-                        subprocess.run(["bash", UPDATE_SCRIPT, target_ref], check=False)
-                    threading.Thread(target=_run_update, args=(ref,), daemon=True).start()
-                else:
-                    print(f"[UPDATE] Warning: {UPDATE_SCRIPT} missing")
 
         elif which == "system_reboot_request":
             mode = req.system_reboot_request.mode
@@ -293,12 +315,9 @@ class NativeOSBridge:
             self.send_fn(frame_pb(resp))
             def _do_reboot():
                 time.sleep(0.4)
-                if mode == system_pb2.RebootRequest.UPDATE and getattr(self, "pending_update_ref", None):
-                    ref = self.pending_update_ref
-                    self.pending_update_ref = None
-                    if os.path.isfile(UPDATE_SCRIPT):
-                        subprocess.run(["bash", UPDATE_SCRIPT, ref], check=False)
-                        return
+                if mode == system_pb2.RebootRequest.UPDATE and self.pending_update_ref:
+                    self._start_update_async(self.pending_update_ref)
+                    return
                 subprocess.run(["sudo", "systemctl", "restart", "flipperpi-os.service"], check=False)
             threading.Thread(target=_do_reboot, daemon=True).start()
             return
@@ -320,6 +339,14 @@ class NativeOSBridge:
 
         elif which == "gui_stop_screen_stream_request":
             self.streaming = False
+
+        elif which == "gui_start_virtual_display_request":
+            print("[RPC] start_virtual_display (accepted)")
+            resp.empty.SetInParent()
+
+        elif which == "gui_stop_virtual_display_request":
+            print("[RPC] stop_virtual_display (accepted)")
+            resp.empty.SetInParent()
 
         elif which == "gui_send_input_event_request":
             ev = req.gui_send_input_event_request
@@ -350,6 +377,15 @@ class NativeOSBridge:
             host = resolve_storage_path(lr.path)
             if host is None:
                 resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
+            elif os.path.isfile(host):
+                # Official Android app calls lsWithMd5 on single file paths in UploadToFlipperHelper
+                st = os.stat(host)
+                f_msg = resp.storage_list_response.file.add()
+                f_msg.name = os.path.basename(host)
+                f_msg.type = storage_pb2.File.FILE
+                f_msg.size = st.st_size
+                if lr.include_md5 and (lr.filter_max_size == 0 or st.st_size <= lr.filter_max_size):
+                    f_msg.md5sum = file_md5(host)
             elif not os.path.isdir(host):
                 resp.command_status = flipper_pb2.ERROR_STORAGE_NOT_EXIST
             else:
@@ -476,6 +512,12 @@ class NativeOSBridge:
 
         elif which == "stop_session":
             self.streaming = False
+            for _, entry in list(self.write_handles.items()):
+                try:
+                    entry[0].close()
+                except OSError:
+                    pass
+            self.write_handles.clear()
 
         else:
             resp.command_status = flipper_pb2.ERROR_NOT_IMPLEMENTED
