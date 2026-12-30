@@ -40,6 +40,20 @@ static void ctx_unref(BtPairCtx* c) {
     }
 }
 
+static bool is_valid_mac(const char* mac) {
+    if (!mac || strlen(mac) != 17) return false;
+    for (int i = 0; i < 17; i++) {
+        if ((i % 3) == 2) {
+            if (mac[i] != ':') return false;
+        } else {
+            char ch = mac[i];
+            bool ok = (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F') || (ch >= 'a' && ch <= 'f');
+            if (!ok) return false;
+        }
+    }
+    return true;
+}
+
 static void scan_devices(BtPairCtx* c) {
     pthread_mutex_lock(&c->lock);
     if (c->closing) {
@@ -54,21 +68,39 @@ static void scan_devices(BtPairCtx* c) {
     int rc = system("bluetoothctl --timeout 5 scan on >/dev/null 2>&1");
     (void)rc;
 
+    /* Collect already-paired MACs so we can mark them with '*' */
+    char paired_buf[1024] = "";
+    FILE* pfp = popen("timeout 5 bluetoothctl devices Paired 2>/dev/null", "r");
+    if (pfp) {
+        size_t pos = 0;
+        char line[128];
+        while (pos + 20 < sizeof(paired_buf) && fgets(line, sizeof(line), pfp)) {
+            if (strncmp(line, "Device ", 7) == 0 && strlen(line) >= 24) {
+                memcpy(paired_buf + pos, line + 7, 17);
+                pos += 17;
+                paired_buf[pos++] = ' ';
+                paired_buf[pos] = '\0';
+            }
+        }
+        pclose(pfp);
+    }
+
     BtDevice tmp[MAX_BT_DEVS];
     int n = 0;
-    FILE* fp = popen("bluetoothctl devices 2>/dev/null", "r");
+    FILE* fp = popen("timeout 5 bluetoothctl devices 2>/dev/null", "r");
     if (fp) {
         char line[256];
         while (n < MAX_BT_DEVS && fgets(line, sizeof(line), fp)) {
             if (strncmp(line, "Device ", 7) == 0 && strlen(line) > 25) {
                 char mac[20] = "";
                 char name[64] = "";
-                if (sscanf(line + 7, "%17s %63[^\r\n]", mac, name) >= 2 && name[0] != '\0') {
+                if (sscanf(line + 7, "%17s %63[^\r\n]", mac, name) >= 2 && name[0] != '\0' && is_valid_mac(mac)) {
                     bool is_mac_name = (strlen(name) == 17 && name[2] == '-' && name[5] == '-' &&
                                         name[8] == '-' && name[11] == '-' && name[14] == '-');
                     if (is_mac_name || strcmp(name, mac) == 0) continue;
                     snprintf(tmp[n].mac, sizeof(tmp[n].mac), "%.17s", mac);
-                    snprintf(tmp[n].name, sizeof(tmp[n].name), "%.20s", name);
+                    bool is_paired = (strstr(paired_buf, mac) != NULL);
+                    snprintf(tmp[n].name, sizeof(tmp[n].name), "%s%.19s", is_paired ? "*" : "", name);
                     n++;
                 }
             }
@@ -116,13 +148,16 @@ static void* pair_thread(void* arg) {
     snprintf(c->status, sizeof(c->status), "Pairing...");
     pthread_mutex_unlock(&c->lock);
 
-    char cmd[256];
-    snprintf(cmd, sizeof(cmd),
-        "timeout 15 bluetoothctl trust %s >/dev/null 2>&1; "
-        "timeout 15 bluetoothctl pair %s >/dev/null 2>&1; "
-        "timeout 15 bluetoothctl connect %s >/dev/null 2>&1",
-        mac, mac, mac);
-    int rc = system(cmd);
+    int rc = -1;
+    if (is_valid_mac(mac)) {
+        char cmd[256];
+        snprintf(cmd, sizeof(cmd),
+            "timeout 15 bluetoothctl trust %s >/dev/null 2>&1; "
+            "timeout 15 bluetoothctl pair %s >/dev/null 2>&1; "
+            "timeout 15 bluetoothctl connect %s >/dev/null 2>&1",
+            mac, mac, mac);
+        rc = system(cmd);
+    }
 
     pthread_mutex_lock(&c->lock);
     if (!c->closing) {
