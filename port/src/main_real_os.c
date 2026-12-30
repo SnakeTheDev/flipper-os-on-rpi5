@@ -11,10 +11,56 @@
 #include <dialogs/dialogs.h>
 #include <loader/loader.h>
 #include <loader/loader_menu.h>
+#include <assets_icons.h>
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
+#include <unistd.h>
+
+static volatile bool g_bt_connected = false;
+
+static void* status_poll_thread(void* arg) {
+    (void)arg;
+    while (1) {
+        FILE* fp = popen("timeout 2 bluetoothctl devices Connected 2>/dev/null", "r");
+        bool conn = false;
+        if (fp) {
+            char line[128];
+            while (fgets(line, sizeof(line), fp)) {
+                if (strncmp(line, "Device ", 7) == 0) {
+                    conn = true;
+                    break;
+                }
+            }
+            pclose(fp);
+        }
+        g_bt_connected = conn;
+        sleep(3);
+    }
+    return NULL;
+}
+
+static void status_sd_draw_cb(Canvas* canvas, void* ctx) {
+    (void)ctx;
+    canvas_draw_icon(canvas, 0, 0, &I_SDcardMounted_11x8);
+}
+
+static void status_bt_draw_cb(Canvas* canvas, void* ctx) {
+    (void)ctx;
+    if (g_bt_connected) {
+        canvas_draw_icon(canvas, 0, 0, &I_Bluetooth_Connected_16x8);
+    } else {
+        canvas_draw_icon(canvas, 0, 0, &I_Bluetooth_Idle_5x8);
+    }
+}
+
+static void status_battery_draw_cb(Canvas* canvas, void* ctx) {
+    (void)ctx;
+    canvas_draw_icon(canvas, 0, 0, &I_Battery_26x8);
+    canvas_draw_box(canvas, 2, 2, 18, 4);
+}
 
 extern int fb_linux_init(const char* path);
 extern void fb_linux_present(const uint8_t* u8g2_buf_1024);
@@ -78,6 +124,26 @@ int main(void) {
 
     FuriThread* desktop_thread = furi_thread_alloc_ex("DesktopSrv", 8192, desktop_srv, NULL);
     furi_thread_start(desktop_thread);
+
+    /* Register real Flipper status bar ViewPorts (SD, live BlueZ BT, Battery) */
+    pthread_t sp_th;
+    pthread_create(&sp_th, NULL, status_poll_thread, NULL);
+    pthread_detach(sp_th);
+
+    ViewPort* vp_sd = view_port_alloc();
+    view_port_set_width(vp_sd, icon_get_width(&I_SDcardMounted_11x8));
+    view_port_draw_callback_set(vp_sd, status_sd_draw_cb, NULL);
+    gui_add_view_port(gui, vp_sd, GuiLayerStatusBarLeft);
+
+    ViewPort* vp_bt = view_port_alloc();
+    view_port_set_width(vp_bt, icon_get_width(&I_Bluetooth_Idle_5x8));
+    view_port_draw_callback_set(vp_bt, status_bt_draw_cb, NULL);
+    gui_add_view_port(gui, vp_bt, GuiLayerStatusBarLeft);
+
+    ViewPort* vp_batt = view_port_alloc();
+    view_port_set_width(vp_batt, icon_get_width(&I_Battery_26x8));
+    view_port_draw_callback_set(vp_batt, status_battery_draw_cb, NULL);
+    gui_add_view_port(gui, vp_batt, GuiLayerStatusBarRight);
 
     LoaderMenu* menu = NULL;
 
