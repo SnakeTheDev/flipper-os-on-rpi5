@@ -20,9 +20,11 @@
 #include <unistd.h>
 
 static volatile bool g_bt_connected = false;
+static ViewPort* g_vp_bt = NULL;
 
 static void* status_poll_thread(void* arg) {
     (void)arg;
+    bool prev = false;
     while (1) {
         FILE* fp = popen("timeout 2 bluetoothctl devices Connected 2>/dev/null", "r");
         bool conn = false;
@@ -37,6 +39,11 @@ static void* status_poll_thread(void* arg) {
             pclose(fp);
         }
         g_bt_connected = conn;
+        if (conn != prev && g_vp_bt) {
+            prev = conn;
+            view_port_set_width(g_vp_bt, conn ? icon_get_width(&I_Bluetooth_Connected_16x8) : icon_get_width(&I_Bluetooth_Idle_5x8));
+            view_port_update(g_vp_bt);
+        }
         sleep(3);
     }
     return NULL;
@@ -136,6 +143,7 @@ int main(void) {
     gui_add_view_port(gui, vp_sd, GuiLayerStatusBarLeft);
 
     ViewPort* vp_bt = view_port_alloc();
+    g_vp_bt = vp_bt;
     view_port_set_width(vp_bt, icon_get_width(&I_Bluetooth_Idle_5x8));
     view_port_draw_callback_set(vp_bt, status_bt_draw_cb, NULL);
     gui_add_view_port(gui, vp_bt, GuiLayerStatusBarLeft);

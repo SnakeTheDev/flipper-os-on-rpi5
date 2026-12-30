@@ -71,12 +71,12 @@ static inline void furi_hal_rtc_set_alarm_callback(FuriHalRtcAlarmCallback cb, v
 static inline void furi_hal_rtc_set_alarm(DateTime* datetime, bool enabled) { (void)datetime; (void)enabled; }
 static inline bool furi_hal_rtc_get_alarm(DateTime* datetime) { (void)datetime; return false; }
 static inline void furi_hal_rtc_set_datetime(DateTime* datetime) { (void)datetime; }
-static inline void furi_hal_rtc_set_flag(FuriHalRtcFlag flag) { (void)flag; }
-static inline void furi_hal_rtc_reset_flag(FuriHalRtcFlag flag) { (void)flag; }
+void furi_hal_rtc_set_flag(FuriHalRtcFlag flag);
+void furi_hal_rtc_reset_flag(FuriHalRtcFlag flag);
 static inline void furi_hal_rtc_reset_registers(void) {}
-static inline void furi_hal_rtc_set_locale_timeformat(FuriHalRtcLocaleTimeFormat format) { (void)format; }
-static inline void furi_hal_rtc_set_locale_dateformat(FuriHalRtcLocaleDateFormat format) { (void)format; }
-static inline void furi_hal_rtc_set_locale_units(FuriHalRtcLocaleUnits units) { (void)units; }
+void furi_hal_rtc_set_locale_timeformat(FuriHalRtcLocaleTimeFormat format);
+void furi_hal_rtc_set_locale_dateformat(FuriHalRtcLocaleDateFormat format);
+void furi_hal_rtc_set_locale_units(FuriHalRtcLocaleUnits units);
 static inline void furi_hal_rtc_set_log_level(uint8_t level) { (void)level; }
 static inline uint8_t furi_hal_rtc_get_log_level(void) { return 3; }
 static inline void furi_hal_rtc_set_log_device(FuriHalRtcLogDevice d) { (void)d; }

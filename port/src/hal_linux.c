@@ -3,7 +3,39 @@
 #include <furi_hal_resources.h>
 #include <furi_hal_version.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
+
+#define RTC_SETTINGS_PATH "/home/pi/flipperpi/int_root/.rtc_settings"
+
+typedef struct {
+    uint32_t flags;
+    uint8_t time_fmt;
+    uint8_t date_fmt;
+    uint8_t units;
+} RtcSettings;
+
+static RtcSettings g_rtc = { 0, FuriHalRtcLocaleTimeFormat24h, FuriHalRtcLocaleDateFormatDMY, FuriHalRtcLocaleUnitsMetric };
+static bool g_rtc_loaded = false;
+
+static void rtc_load(void) {
+    if (g_rtc_loaded) return;
+    g_rtc_loaded = true;
+    FILE* f = fopen(RTC_SETTINGS_PATH, "rb");
+    if (f) {
+        size_t n = fread(&g_rtc, 1, sizeof(g_rtc), f);
+        (void)n;
+        fclose(f);
+    }
+}
+
+static void rtc_save(void) {
+    FILE* f = fopen(RTC_SETTINGS_PATH, "wb");
+    if (f) {
+        fwrite(&g_rtc, 1, sizeof(g_rtc), f);
+        fclose(f);
+    }
+}
 
 /* Clean hardware abstraction boundary for future bare-metal Pi 5 (BCM2712/RP1). */
 
@@ -18,8 +50,20 @@ const InputPin input_pins[] = {
 const size_t input_pins_count = sizeof(input_pins) / sizeof(input_pins[0]);
 
 bool furi_hal_rtc_is_flag_set(FuriHalRtcFlag flag) {
-    (void)flag;
-    return false;
+    rtc_load();
+    return (g_rtc.flags & (uint32_t)flag) != 0;
+}
+
+void furi_hal_rtc_set_flag(FuriHalRtcFlag flag) {
+    rtc_load();
+    g_rtc.flags |= (uint32_t)flag;
+    rtc_save();
+}
+
+void furi_hal_rtc_reset_flag(FuriHalRtcFlag flag) {
+    rtc_load();
+    g_rtc.flags &= ~(uint32_t)flag;
+    rtc_save();
 }
 
 void furi_hal_rtc_get_datetime(DateTime* datetime) {
@@ -37,15 +81,36 @@ void furi_hal_rtc_get_datetime(DateTime* datetime) {
 }
 
 FuriHalRtcLocaleTimeFormat furi_hal_rtc_get_locale_timeformat(void) {
-    return FuriHalRtcLocaleTimeFormat24h;
+    rtc_load();
+    return (FuriHalRtcLocaleTimeFormat)g_rtc.time_fmt;
+}
+
+void furi_hal_rtc_set_locale_timeformat(FuriHalRtcLocaleTimeFormat format) {
+    rtc_load();
+    g_rtc.time_fmt = (uint8_t)format;
+    rtc_save();
 }
 
 FuriHalRtcLocaleDateFormat furi_hal_rtc_get_locale_dateformat(void) {
-    return FuriHalRtcLocaleDateFormatDMY;
+    rtc_load();
+    return (FuriHalRtcLocaleDateFormat)g_rtc.date_fmt;
+}
+
+void furi_hal_rtc_set_locale_dateformat(FuriHalRtcLocaleDateFormat format) {
+    rtc_load();
+    g_rtc.date_fmt = (uint8_t)format;
+    rtc_save();
 }
 
 FuriHalRtcLocaleUnits furi_hal_rtc_get_locale_units(void) {
-    return FuriHalRtcLocaleUnitsMetric;
+    rtc_load();
+    return (FuriHalRtcLocaleUnits)g_rtc.units;
+}
+
+void furi_hal_rtc_set_locale_units(FuriHalRtcLocaleUnits units) {
+    rtc_load();
+    g_rtc.units = (uint8_t)units;
+    rtc_save();
 }
 
 uint8_t furi_hal_power_get_pct(void) {
