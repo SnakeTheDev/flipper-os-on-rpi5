@@ -197,11 +197,12 @@ class SerialTxChar(Characteristic):
 
 
 class SerialRxChar(Characteristic):
-    def __init__(self, bus, index, service, on_rx):
+    def __init__(self, bus, index, service, on_rx, on_after_rx=None):
         super().__init__(
             bus, index, SERIAL_RX_UUID, ["read", "write", "write-without-response"], service
         )
         self.on_rx = on_rx
+        self.on_after_rx = on_after_rx
 
     def ReadValue(self, options):
         return dbus.Array([], signature="y")
@@ -210,6 +211,8 @@ class SerialRxChar(Characteristic):
         data = bytes(value)
         if self.on_rx:
             self.on_rx(data)
+        if self.on_after_rx:
+            self.on_after_rx()
 
 
 class SerialFlowChar(Characteristic):
@@ -387,8 +390,8 @@ class FlipperBLEServer:
         # Serial Service (RPC transport)
         ser_svc = Service(self.bus, 1, SERIAL_SVC_UUID, True)
         self.tx_char = SerialTxChar(self.bus, 0, ser_svc)
-        self.rx_char = SerialRxChar(self.bus, 1, ser_svc, on_rx)
         self.flow_char = SerialFlowChar(self.bus, 2, ser_svc)
+        self.rx_char = SerialRxChar(self.bus, 1, ser_svc, on_rx, on_after_rx=self.flow_char.notify_free)
         self.rpc_char = SerialRpcStatusChar(self.bus, 3, ser_svc, on_rpc_status)
         ser_svc.add_characteristic(self.tx_char)
         ser_svc.add_characteristic(self.rx_char)
