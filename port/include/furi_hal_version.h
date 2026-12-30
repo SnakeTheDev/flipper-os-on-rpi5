@@ -54,3 +54,4 @@ static inline size_t furi_hal_version_uid_size(void) { return 8; }
 static inline FuriHalVersionColor furi_hal_version_get_hw_color(void) { return FuriHalVersionColorWhite; }
 static inline FuriHalVersionRegion furi_hal_version_get_hw_region(void) { return FuriHalVersionRegionUsCaAu; }
 static inline bool furi_hal_version_do_i_belong_here(void) { return true; }
+static inline uint8_t version_get_target(const Version* v) { (void)v; return 7; }

@@ -85,5 +85,11 @@ static inline void furi_hal_rtc_set_log_baud_rate(FuriHalRtcLogBaudRate b) { (vo
 static inline FuriHalRtcLogBaudRate furi_hal_rtc_get_log_baud_rate(void) { return FuriHalRtcLogBaudRate115200; }
 static inline void furi_hal_rtc_set_heap_track_mode(FuriHalRtcHeapTrackMode m) { (void)m; }
 static inline FuriHalRtcHeapTrackMode furi_hal_rtc_get_heap_track_mode(void) { return FuriHalRtcHeapTrackModeNone; }
+static inline void furi_hal_rtc_set_pin_fails(uint32_t fails) { (void)fails; }
+static inline uint32_t furi_hal_rtc_get_pin_fails(void) { return 0; }
+static inline void furi_hal_rtc_set_pin_value(uint32_t value) { (void)value; }
+static inline uint32_t furi_hal_rtc_get_pin_value(void) { return 0; }
+static inline uint32_t furi_hal_rtc_get_fault_data(void) { return 0; }
+static inline void furi_hal_rtc_set_fault_data(uint32_t data) { (void)data; }
 
 FuriHalRtcLocaleUnits furi_hal_rtc_get_locale_units(void);
