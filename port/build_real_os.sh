@@ -12,6 +12,7 @@ INC=(
   -I"$FW_DIR" -I"$FW_DIR/furi" -I"$FW_DIR/lib"
   -I"$FW_DIR/lib/toolbox" -I"$FW_DIR/lib/datetime"
   -I"$FW_DIR/lib/flipper_format"
+  -I"$FW_DIR/lib/subghz" -I"$FW_DIR/lib/drivers"
   -I"$FW_DIR/lib/mlib" -I"$FW_DIR/lib/u8g2"
   -I"$FW_DIR/applications/services"
   -I"$FW_DIR/applications/main"
@@ -56,6 +57,7 @@ compile_dir obj_services/desktop_extra "$FW_DIR/applications/services/desktop" \
   "$FW_DIR/lib/toolbox/stream/file_stream.c" \
   "$FW_DIR/lib/toolbox/stream/buffered_file_stream.c" \
   "$FW_DIR/lib/toolbox/stream/stream_cache.c" \
+  "$FW_DIR/lib/toolbox/stream/string_stream.c" \
   "$FW_DIR/lib/toolbox/manchester_decoder.c" \
   "$FW_DIR/lib/toolbox/manchester_encoder.c" \
   "$FW_DIR/lib/toolbox/varint.c" \
@@ -106,6 +108,10 @@ compile_dir obj_apps/lfrfid "$FW_DIR/applications/main/lfrfid" \
   $(find "$FW_DIR/applications/main/lfrfid" -name "*.c" | sort)
 compile_dir obj_apps/lib_lfrfid "$FW_DIR/lib/lfrfid" \
   $(find "$FW_DIR/lib/lfrfid" -name "*.c" ! -name "*worker*.c" ! -name "lfrfid_raw_file.c" | sort)
+compile_dir obj_apps/subghz "$FW_DIR/applications/main/subghz" \
+  $(find "$FW_DIR/applications/main/subghz" -name "*.c" | sort)
+compile_dir obj_apps/lib_subghz "$FW_DIR/lib/subghz" \
+  $(find "$FW_DIR/lib/subghz" -name "*.c" ! -name "subghz_keystore.c" | sort)
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/name_generator.c" -o obj_apps/settings_extra/name_generator.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/protocols/protocol_dict.c" -o obj_apps/settings_extra/protocol_dict.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/pretty_format.c" -o obj_apps/settings_extra/pretty_format.o
@@ -120,12 +126,13 @@ gcc "${CFLAGS[@]}" "${INC[@]}" -c src/furi_posix_rtos_ext.c -o obj_services/furi
 gcc "${CFLAGS[@]}" "${INC[@]}" -c src/furi_rtos_posix.c    -o obj_services/furi_rtos_posix_bt.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c src/storage_posix.c      -o obj_services/storage_posix.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c src/hw_workers_linux.c   -o obj_services/hw_workers_linux.o
+gcc "${CFLAGS[@]}" "${INC[@]}" -c src/subghz_hal_linux.c   -o obj_services/subghz_hal_linux.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/saved_struct.c" -o obj_services/saved_struct.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/path.c"         -o obj_services/path.o
 gcc -std=gnu11 -O2 -I"$FW_DIR/lib/heatshrink" -c "$FW_DIR/lib/heatshrink/heatshrink_encoder.c" -o obj_services/heatshrink_encoder.o
 
 echo "[BUILD] Linking build/flipperpi_real_os.new..."
-gcc -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.new \
+gcc -no-pie -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.new \
   obj_services/main_real_os.o \
   obj_services/fb_linux.o \
   obj_services/subghz_sdr.o \
@@ -135,6 +142,7 @@ gcc -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.new \
   build/CMakeFiles/flipperpi_os.dir/src/hal_linux.c.o \
   obj_services/storage_posix.o \
   obj_services/hw_workers_linux.o \
+  obj_services/subghz_hal_linux.o \
   obj_services/saved_struct.o \
   obj_services/path.o \
   build/CMakeFiles/flipperpi_os.dir/assets/assets_icons.c.o \
@@ -189,6 +197,8 @@ gcc -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.new \
   obj_apps/lib_ibutton/*.o \
   obj_apps/lfrfid/*.o \
   obj_apps/lib_lfrfid/*.o \
+  obj_apps/subghz/*.o \
+  obj_apps/lib_subghz/*.o \
   obj_apps/archive/*.o \
   obj_services/desktop_srv/*.o \
   obj_services/desktop_view_*.o \

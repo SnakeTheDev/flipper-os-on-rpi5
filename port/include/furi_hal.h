@@ -7,6 +7,13 @@
 #include <furi_hal_version.h>
 #include <furi_hal_spi.h>
 #include <furi_hal_i2c.h>
+#include <furi_hal_subghz.h>
+#include <furi_hal_region.h>
+#include <furi_hal_speaker.h>
+
+void furi_hal_power_suppress_charge_enter(void);
+void furi_hal_power_suppress_charge_exit(void);
+bool furi_hal_power_is_otg_enabled(void);
 
 static inline uint32_t furi_hal_cortex_instructions_per_microsecond(void) { return 64; }
 static inline void furi_hal_cortex_delay_us(uint32_t us) { (void)us; }

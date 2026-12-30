@@ -94,6 +94,14 @@ size_t furi_stream_buffer_receive(FuriStreamBuffer* stream_buffer, void* rx_data
     (void)stream_buffer; (void)rx_data; (void)length; (void)timeout;
     return 0;
 }
+size_t furi_stream_buffer_spaces_available(FuriStreamBuffer* stream_buffer) {
+    (void)stream_buffer;
+    return 1024;
+}
+FuriStatus furi_stream_buffer_reset(FuriStreamBuffer* stream_buffer) {
+    (void)stream_buffer;
+    return FuriStatusOk;
+}
 
 /* Storage convenience helpers */
 bool storage_simply_mkdir(Storage* storage, const char* path) {

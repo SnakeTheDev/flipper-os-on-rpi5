@@ -36,6 +36,7 @@ extern const GpioPin gpio_ibutton;
 extern const GpioPin gpio_speaker;
 extern const GpioPin gpio_infrared_rx;
 extern const GpioPin gpio_infrared_tx;
+extern const GpioPin gpio_cc1101_g0;
 
 typedef enum {
     LightRed = (1 << 0),

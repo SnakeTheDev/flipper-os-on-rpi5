@@ -55,6 +55,7 @@ const GpioPin gpio_ibutton = { NULL, 0 };
 const GpioPin gpio_speaker = { NULL, 0 };
 const GpioPin gpio_infrared_rx = { NULL, 0 };
 const GpioPin gpio_infrared_tx = { NULL, 0 };
+const GpioPin gpio_cc1101_g0 = { NULL, 0 };
 const GpioPinRecord gpio_pins[] = {
     { &g_dummy_pin, "PA7",  0, false },
     { &g_dummy_pin, "PA6",  1, false },

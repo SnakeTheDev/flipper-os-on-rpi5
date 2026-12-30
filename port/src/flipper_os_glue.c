@@ -523,6 +523,7 @@ static int32_t nfc_stub_app(void* p)    { (void)p; return show_hw_dialog("NFC", 
 extern int32_t gpio_app(void* p);
 extern int32_t ibutton_app(void* p);
 extern int32_t lfrfid_app(void* p);
+extern int32_t subghz_app(void* p);
 extern int32_t clock_settings(void* p);
 extern int32_t notification_settings_app(void* p);
 extern int32_t power_settings_app(void* p);
@@ -532,7 +533,7 @@ extern int32_t desktop_settings_app(void* p);
 extern int32_t expansion_settings_app(void* p);
 
 const FlipperInternalApplication FLIPPER_APPS[] = {
-    { subghz_rtl_app,   "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     FlipperInternalApplicationFlagDefault },
+    { subghz_app,       "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     FlipperInternalApplicationFlagDefault },
     { lfrfid_app,       "125 kHz RFID", "lfrfid",   2048, &I_125_10px,      FlipperInternalApplicationFlagDefault },
     { nfc_stub_app,     "NFC",          "nfc",      2048, &I_Nfc_10px,      FlipperInternalApplicationFlagDefault },
     { ir_stub_app,      "Infrared",     "infrared", 2048, &I_ir_10px,       FlipperInternalApplicationFlagDefault },
