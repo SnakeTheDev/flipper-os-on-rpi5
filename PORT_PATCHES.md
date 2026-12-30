@@ -26,8 +26,8 @@ All Raspberry Pi 5 specific code lives **completely outside** `~/flipperpi/firmw
 | `port/src/main_real_os.c` | Boots real unmodified `dolphin_srv`, `dialogs_srv`, `gui_srv`, `desktop_srv` (animated Dolphin home screen!), registers real status bar ViewPorts (`SD`, live BlueZ `BT`, `Battery`), opens `loader_menu` on `OK`, `Archive` on `Down`, `Passport` on `Up`, returns cleanly to Dolphin on `BACK`, forwards complete complementary `Press → Short → Release` `InputEvent` triplets |
 | `port/build_real_os.sh` | Repeatable atomic build script (links with `-Wl,--wrap=malloc`, outputs `build/flipperpi_real_os.new` then replaces binary on success) |
 | `flipperpi/update_firmware.sh` | Safe source-based firmware updater with ref validation, `assets_icons` regen, atomic rebuild, and automatic rollback on failure |
-| `flipperpi/ble_server.py` | BlueZ D-Bus GATT server (`Flipper Pi0`, `DisplayYesNo` agent, requires `DeviceID = false` in `/etc/bluetooth/main.conf`) |
-| `flipperpi/ble_bridge.py` | Flipper Protobuf RPC bridge (real POSIX storage, Remote Control screen streaming, `system_protobuf_version_request`, `system_update_request`, `system_reboot_request`) |
+| `flipperpi/ble_server.py` | BlueZ D-Bus GATT server (`Flipper Pi0`, `DisplayYesNo` agent, `SerialFlowChar` RX flow-control credit refresh, requires `DeviceID = false` in `/etc/bluetooth/main.conf`) |
+| `flipperpi/ble_bridge.py` | Flipper Protobuf RPC bridge (real POSIX storage, single-file `lsWithMd5`, Remote Control streaming, `gui_start_virtual_display_request`, `system_protobuf_version_request`, staged `system_update_request` + `system_reboot_request(UPDATE)`, `system_play_audiovisual_alert_request`) |
 | `flipperpi/kbd_input.py` | Multi-device hot-plug `evdev` USB/Bluetooth keyboard daemon (skips `vc4-hdmi*`) |
 | `flipperpi/web_remote.py` | Live web remote viewer on port `8080` |
 
