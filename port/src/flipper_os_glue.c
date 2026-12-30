@@ -495,10 +495,7 @@ static int32_t show_hw_dialog(const char* header, const char* line1, const char*
     return 0;
 }
 
-static int32_t lfrfid_stub_app(void* p) { (void)p; return show_hw_dialog("125 kHz RFID", "Connect 125 kHz", "RFID coil module"); }
-static int32_t nfc_stub_app(void* p)    { (void)p; return show_hw_dialog("NFC", "Connect PN532 or", "ST25R3916 (SPI)"); }
 static int32_t ir_stub_app(void* p)     { (void)p; return show_hw_dialog("Infrared", "Connect IR LED /", "RX to RP1 GPIO"); }
-static int32_t ibutton_stub_app(void* p){ (void)p; return show_hw_dialog("iButton", "Connect 1-Wire", "probe to GPIO"); }
 static int32_t badusb_stub_app(void* p) { (void)p; return show_hw_dialog("Bad USB", "Enable dwc2 USB", "gadget overlay"); }
 static int32_t u2f_stub_app(void* p)    { (void)p; return show_hw_dialog("U2F", "Enable dwc2 USB", "HID gadget"); }
 
@@ -522,7 +519,10 @@ extern int32_t about_settings_app(void* p);
 extern int32_t passport_app(void* p);
 extern int32_t bt_pair_settings_app(void* p);
 extern int32_t archive_app(void* p);
+static int32_t nfc_stub_app(void* p)    { (void)p; return show_hw_dialog("NFC", "Connect PN532 or", "ST25R3916 (SPI)"); }
 extern int32_t gpio_app(void* p);
+extern int32_t ibutton_app(void* p);
+extern int32_t lfrfid_app(void* p);
 extern int32_t clock_settings(void* p);
 extern int32_t notification_settings_app(void* p);
 extern int32_t power_settings_app(void* p);
@@ -533,11 +533,11 @@ extern int32_t expansion_settings_app(void* p);
 
 const FlipperInternalApplication FLIPPER_APPS[] = {
     { subghz_rtl_app,   "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     FlipperInternalApplicationFlagDefault },
-    { lfrfid_stub_app,  "125 kHz RFID", "lfrfid",   2048, &I_125_10px,      FlipperInternalApplicationFlagDefault },
+    { lfrfid_app,       "125 kHz RFID", "lfrfid",   2048, &I_125_10px,      FlipperInternalApplicationFlagDefault },
     { nfc_stub_app,     "NFC",          "nfc",      2048, &I_Nfc_10px,      FlipperInternalApplicationFlagDefault },
     { ir_stub_app,      "Infrared",     "infrared", 2048, &I_ir_10px,       FlipperInternalApplicationFlagDefault },
     { gpio_app,         "GPIO",         "gpio",     2048, &I_settings_10px, FlipperInternalApplicationFlagDefault },
-    { ibutton_stub_app, "iButton",      "ibutton",  2048, &I_ibutt_10px,    FlipperInternalApplicationFlagDefault },
+    { ibutton_app,      "iButton",      "ibutton",  2048, &I_ibutt_10px,    FlipperInternalApplicationFlagDefault },
     { badusb_stub_app,  "Bad USB",      "badusb",   2048, &I_badusb_10px,   FlipperInternalApplicationFlagDefault },
     { u2f_stub_app,     "U2F",          "u2f",      2048, &I_file_10px,     FlipperInternalApplicationFlagDefault },
     { archive_app,      "Archive",      "archive",  4096, &I_dir_10px,      FlipperInternalApplicationFlagDefault },

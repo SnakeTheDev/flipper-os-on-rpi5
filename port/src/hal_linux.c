@@ -51,6 +51,10 @@ const InputPin input_pins[] = {
 const size_t input_pins_count = sizeof(input_pins) / sizeof(input_pins[0]);
 
 static const GpioPin g_dummy_pin = { NULL, 0 };
+const GpioPin gpio_ibutton = { NULL, 0 };
+const GpioPin gpio_speaker = { NULL, 0 };
+const GpioPin gpio_infrared_rx = { NULL, 0 };
+const GpioPin gpio_infrared_tx = { NULL, 0 };
 const GpioPinRecord gpio_pins[] = {
     { &g_dummy_pin, "PA7",  0, false },
     { &g_dummy_pin, "PA6",  1, false },

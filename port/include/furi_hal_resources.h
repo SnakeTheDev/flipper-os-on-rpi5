@@ -32,6 +32,10 @@ typedef struct {
 
 extern const GpioPinRecord gpio_pins[];
 extern const size_t gpio_pins_count;
+extern const GpioPin gpio_ibutton;
+extern const GpioPin gpio_speaker;
+extern const GpioPin gpio_infrared_rx;
+extern const GpioPin gpio_infrared_tx;
 
 typedef enum {
     LightRed = (1 << 0),
