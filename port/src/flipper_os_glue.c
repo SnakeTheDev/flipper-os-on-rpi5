@@ -475,6 +475,7 @@ extern int32_t clock_settings(void* p);
 extern int32_t notification_settings_app(void* p);
 extern int32_t power_settings_app(void* p);
 extern int32_t storage_settings_app(void* p);
+extern int32_t system_settings_app(void* p);
 
 const FlipperInternalApplication FLIPPER_APPS[] = {
     { subghz_rtl_app,   "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     FlipperInternalApplicationFlagDefault },
@@ -495,6 +496,7 @@ const FlipperInternalApplication FLIPPER_SETTINGS_APPS[] = {
     { notification_settings_app, "LCD and Notifications","notif",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { storage_settings_app,      "Storage",              "storage",  2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { power_settings_app,        "Power",                "power",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
+    { system_settings_app,       "System",               "system",   2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { about_settings_app,        "About",                "about",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
 };
 const size_t FLIPPER_SETTINGS_APPS_COUNT = sizeof(FLIPPER_SETTINGS_APPS) / sizeof(FLIPPER_SETTINGS_APPS[0]);

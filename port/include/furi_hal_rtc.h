@@ -9,7 +9,33 @@ typedef enum {
     FuriHalRtcFlagLock = (1 << 2),
     FuriHalRtcFlagHandOrient = (1 << 3),
     FuriHalRtcFlagStorageFormatInternal = (1 << 4),
+    FuriHalRtcFlagLegacySleep = (1 << 5),
+    FuriHalRtcFlagDetailedFilename = (1 << 6),
 } FuriHalRtcFlag;
+
+typedef enum {
+    FuriHalRtcLogDeviceUsart = 0,
+    FuriHalRtcLogDeviceLpuart,
+    FuriHalRtcLogDeviceNone,
+} FuriHalRtcLogDevice;
+
+typedef enum {
+    FuriHalRtcLogBaudRate9600 = 0,
+    FuriHalRtcLogBaudRate38400,
+    FuriHalRtcLogBaudRate57600,
+    FuriHalRtcLogBaudRate115200,
+    FuriHalRtcLogBaudRate230400,
+    FuriHalRtcLogBaudRate460800,
+    FuriHalRtcLogBaudRate921600,
+    FuriHalRtcLogBaudRate1843200,
+} FuriHalRtcLogBaudRate;
+
+typedef enum {
+    FuriHalRtcHeapTrackModeNone = 0,
+    FuriHalRtcHeapTrackModeMain,
+    FuriHalRtcHeapTrackModeTree,
+    FuriHalRtcHeapTrackModeAll,
+} FuriHalRtcHeapTrackMode;
 
 typedef enum {
     FuriHalRtcLocaleUnitsMetric = 0,
@@ -51,5 +77,13 @@ static inline void furi_hal_rtc_reset_registers(void) {}
 static inline void furi_hal_rtc_set_locale_timeformat(FuriHalRtcLocaleTimeFormat format) { (void)format; }
 static inline void furi_hal_rtc_set_locale_dateformat(FuriHalRtcLocaleDateFormat format) { (void)format; }
 static inline void furi_hal_rtc_set_locale_units(FuriHalRtcLocaleUnits units) { (void)units; }
+static inline void furi_hal_rtc_set_log_level(uint8_t level) { (void)level; }
+static inline uint8_t furi_hal_rtc_get_log_level(void) { return 3; }
+static inline void furi_hal_rtc_set_log_device(FuriHalRtcLogDevice d) { (void)d; }
+static inline FuriHalRtcLogDevice furi_hal_rtc_get_log_device(void) { return FuriHalRtcLogDeviceUsart; }
+static inline void furi_hal_rtc_set_log_baud_rate(FuriHalRtcLogBaudRate b) { (void)b; }
+static inline FuriHalRtcLogBaudRate furi_hal_rtc_get_log_baud_rate(void) { return FuriHalRtcLogBaudRate115200; }
+static inline void furi_hal_rtc_set_heap_track_mode(FuriHalRtcHeapTrackMode m) { (void)m; }
+static inline FuriHalRtcHeapTrackMode furi_hal_rtc_get_heap_track_mode(void) { return FuriHalRtcHeapTrackModeNone; }
 
 FuriHalRtcLocaleUnits furi_hal_rtc_get_locale_units(void);
