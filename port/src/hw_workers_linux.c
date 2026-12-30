@@ -129,6 +129,48 @@ void furi_hal_infrared_async_tx_wait_termination(void) {}
 void furi_hal_infrared_async_tx_set_data_isr_callback(void* cb, void* ctx) { (void)cb; (void)ctx; }
 void furi_hal_infrared_async_tx_set_signal_sent_isr_callback(void* cb, void* ctx) { (void)cb; (void)ctx; }
 
+/* USB HID / BLE HID / U2F gadget no-ops (Pi 5 runs in host mode without dwc2 gadget) */
+const struct { int dummy; } usb_hid_u2f = {0};
+const struct { int dummy; } ble_profile_hid = {0};
+bool furi_hal_hid_is_connected(void) { return false; }
+bool furi_hal_hid_kb_press(uint16_t button) { (void)button; return true; }
+bool furi_hal_hid_kb_release(uint16_t button) { (void)button; return true; }
+bool furi_hal_hid_kb_release_all(void) { return true; }
+bool furi_hal_hid_mouse_press(uint8_t button) { (void)button; return true; }
+bool furi_hal_hid_mouse_release(uint8_t button) { (void)button; return true; }
+bool furi_hal_hid_mouse_move(int8_t dx, int8_t dy) { (void)dx; (void)dy; return true; }
+bool furi_hal_hid_mouse_scroll(int8_t delta) { (void)delta; return true; }
+bool furi_hal_hid_consumer_key_press(uint16_t button) { (void)button; return true; }
+bool furi_hal_hid_consumer_key_release(uint16_t button) { (void)button; return true; }
+bool furi_hal_hid_consumer_key_release_all(void) { return true; }
+uint8_t furi_hal_hid_get_led_state(void) { return 0; }
+void furi_hal_hid_set_state_callback(void* cb, void* ctx) { (void)cb; (void)ctx; }
+void furi_hal_hid_u2f_set_callback(void* cb, void* ctx) { (void)cb; (void)ctx; }
+void furi_hal_hid_u2f_send_response(uint8_t* data, uint32_t len) { (void)data; (void)len; }
+uint32_t furi_hal_hid_u2f_get_request(uint8_t* data) { (void)data; return 0; }
+void furi_hal_hid_u2f_set_state_callback(void* cb, void* ctx) { (void)cb; (void)ctx; }
+bool furi_hal_hid_u2f_is_connected(void) { return false; }
+
+/* BLE HID profile & BT service no-ops for Bad USB */
+void bt_disconnect(void* bt) { (void)bt; }
+void bt_keys_storage_set_storage_path(void* bt, const char* path) { (void)bt; (void)path; }
+void bt_keys_storage_set_default_path(void* bt) { (void)bt; }
+void* bt_profile_start(void* bt, const void* profile, void* params) { (void)bt; (void)profile; (void)params; return NULL; }
+bool bt_profile_restore_default(void* bt) { (void)bt; return true; }
+void bt_set_status_changed_callback(void* bt, void* cb, void* ctx) { (void)bt; (void)cb; (void)ctx; }
+void bt_forget_bonded_devices(void* bt) { (void)bt; }
+bool ble_profile_hid_kb_press(void* p, uint16_t b) { (void)p; (void)b; return true; }
+bool ble_profile_hid_kb_release(void* p, uint16_t b) { (void)p; (void)b; return true; }
+bool ble_profile_hid_kb_release_all(void* p) { (void)p; return true; }
+bool ble_profile_hid_mouse_press(void* p, uint8_t b) { (void)p; (void)b; return true; }
+bool ble_profile_hid_mouse_release(void* p, uint8_t b) { (void)p; (void)b; return true; }
+bool ble_profile_hid_mouse_release_all(void* p) { (void)p; return true; }
+bool ble_profile_hid_mouse_scroll(void* p, int8_t d) { (void)p; (void)d; return true; }
+bool ble_profile_hid_mouse_move(void* p, int8_t dx, int8_t dy) { (void)p; (void)dx; (void)dy; return true; }
+bool ble_profile_hid_consumer_key_press(void* p, uint16_t b) { (void)p; (void)b; return true; }
+bool ble_profile_hid_consumer_key_release(void* p, uint16_t b) { (void)p; (void)b; return true; }
+bool ble_profile_hid_consumer_key_release_all(void* p) { (void)p; return true; }
+
 /* Storage convenience helpers */
 bool storage_simply_mkdir(Storage* storage, const char* path) {
     FS_Error err = storage_common_mkdir(storage, path);

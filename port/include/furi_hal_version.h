@@ -3,6 +3,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#define FURI_HAL_VERSION_NAME_LENGTH 8
+#define FURI_HAL_VERSION_DEVICE_NAME_LENGTH 18
+#define FURI_HAL_VERSION_ARRAY_NAME_LENGTH 9
+#define FURI_HAL_BT_ADV_NAME_LENGTH 18
+
 typedef enum {
     FuriHalVersionColorUnknown = 0,
     FuriHalVersionColorBlack = 1,
@@ -30,6 +35,14 @@ static inline const uint8_t* furi_hal_version_uid(void) {
     static const uint8_t uid[8] = {0x52, 0x50, 0x49, 0x35, 0x00, 0x00, 0x00, 0x01};
     return uid;
 }
+static inline const uint8_t* furi_hal_version_get_ble_mac(void) {
+    static const uint8_t mac[6] = {0x80, 0xE1, 0x26, 0x50, 0x69, 0x30};
+    return mac;
+}
+static inline void furi_hal_bt_start_advertising(void) {}
+static inline void furi_hal_bt_stop_advertising(void) {}
+static inline bool furi_hal_bt_is_active(void) { return true; }
+static inline bool furi_hal_bt_start_app(uint8_t mode, void* event_cb, void* context) { (void)mode; (void)event_cb; (void)context; return true; }
 typedef struct Version Version;
 typedef struct {
     uint8_t VersionMajor;

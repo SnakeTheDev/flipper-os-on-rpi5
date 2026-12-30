@@ -14,3 +14,5 @@
 #define __DSB() __sync_synchronize()
 #define __ISB() __sync_synchronize()
 #define __BKPT(x) __builtin_trap()
+#define __REV(x) __builtin_bswap32(x)
+#define __REV16(x) __builtin_bswap16(x)

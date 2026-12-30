@@ -1,0 +1,5 @@
+#pragma once
+#define HID_USAGE_PAGE_LED 0x08
+#define HID_LED_NUMLOCK 0x01
+#define HID_LED_CAPSLOCK 0x02
+#define HID_LED_SCROLLLOCK 0x03

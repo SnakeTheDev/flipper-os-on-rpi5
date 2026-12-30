@@ -14,6 +14,7 @@ INC=(
   -I"$FW_DIR/lib/flipper_format"
   -I"$FW_DIR/lib/subghz" -I"$FW_DIR/lib/drivers"
   -I"$FW_DIR/lib/infrared" -I"$FW_DIR/lib/infrared/encoder_decoder" -I"$FW_DIR/lib/infrared/signal" -I"$FW_DIR/lib/infrared/worker"
+  -I"$FW_DIR/lib/ble_profile" -I"$FW_DIR/targets/f7/ble_glue"
   -I"$FW_DIR/lib/mlib" -I"$FW_DIR/lib/u8g2"
   -I"$FW_DIR/applications/services"
   -I"$FW_DIR/applications/main"
@@ -119,6 +120,10 @@ compile_dir obj_apps/infrared "$FW_DIR/applications/main/infrared" \
   $(find "$FW_DIR/applications/main/infrared" -name "*.c" | sort)
 compile_dir obj_apps/lib_infrared "$FW_DIR/lib/infrared" \
   $(find "$FW_DIR/lib/infrared" -name "*.c" | sort)
+compile_dir obj_apps/u2f "$FW_DIR/applications/main/u2f" \
+  $(find "$FW_DIR/applications/main/u2f" -name "*.c" | sort)
+compile_dir obj_apps/bad_usb "$FW_DIR/applications/main/bad_usb" \
+  $(find "$FW_DIR/applications/main/bad_usb" -name "*.c" | sort)
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/name_generator.c" -o obj_apps/settings_extra/name_generator.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/protocols/protocol_dict.c" -o obj_apps/settings_extra/protocol_dict.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/pretty_format.c" -o obj_apps/settings_extra/pretty_format.o
@@ -208,11 +213,13 @@ gcc -no-pie -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.ne
   obj_apps/lib_subghz/*.o \
   obj_apps/infrared/*.o \
   obj_apps/lib_infrared/*.o \
+  obj_apps/u2f/*.o \
+  obj_apps/bad_usb/*.o \
   obj_apps/archive/*.o \
   obj_services/desktop_srv/*.o \
   obj_services/desktop_view_*.o \
   obj_services/desktop_extra/*.o \
-  -lpthread -lm -lrt
+  -lpthread -lm -lrt -lmbedcrypto -lmbedtls
 
 mv -f build/flipperpi_real_os.new build/flipperpi_real_os
 ls -lh build/flipperpi_real_os

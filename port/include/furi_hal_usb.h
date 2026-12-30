@@ -25,5 +25,6 @@ static inline void furi_hal_usb_enable(void) {}
 static inline void furi_hal_usb_reinit(void) {}
 
 extern FuriHalUsbInterface usb_hid;
+extern FuriHalUsbInterface usb_hid_u2f;
 extern FuriHalUsbInterface usb_cdc_single;
 extern FuriHalUsbInterface usb_cdc_dual;

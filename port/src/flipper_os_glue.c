@@ -525,6 +525,8 @@ extern int32_t ibutton_app(void* p);
 extern int32_t lfrfid_app(void* p);
 extern int32_t subghz_app(void* p);
 extern int32_t infrared_app(void* p);
+extern int32_t u2f_app(void* p);
+extern int32_t bad_usb_app(void* p);
 extern int32_t clock_settings(void* p);
 extern int32_t notification_settings_app(void* p);
 extern int32_t power_settings_app(void* p);
@@ -540,8 +542,8 @@ const FlipperInternalApplication FLIPPER_APPS[] = {
     { infrared_app,     "Infrared",     "infrared", 2048, &I_ir_10px,       FlipperInternalApplicationFlagDefault },
     { gpio_app,         "GPIO",         "gpio",     2048, &I_settings_10px, FlipperInternalApplicationFlagDefault },
     { ibutton_app,      "iButton",      "ibutton",  2048, &I_ibutt_10px,    FlipperInternalApplicationFlagDefault },
-    { badusb_stub_app,  "Bad USB",      "badusb",   2048, &I_badusb_10px,   FlipperInternalApplicationFlagDefault },
-    { u2f_stub_app,     "U2F",          "u2f",      2048, &I_file_10px,     FlipperInternalApplicationFlagDefault },
+    { bad_usb_app,      "Bad USB",      "badusb",   2048, &I_badusb_10px,   FlipperInternalApplicationFlagDefault },
+    { u2f_app,          "U2F",          "u2f",      2048, &I_file_10px,     FlipperInternalApplicationFlagDefault },
     { archive_app,      "Archive",      "archive",  4096, &I_dir_10px,      FlipperInternalApplicationFlagDefault },
     { passport_app,     "Passport",     "passport", 2048, &I_settings_10px, FlipperInternalApplicationFlagDefault },
 };

@@ -10,6 +10,8 @@
 #include <furi_hal_subghz.h>
 #include <furi_hal_region.h>
 #include <furi_hal_speaker.h>
+#include <furi_hal_usb.h>
+#include <furi_hal_usb_hid.h>
 
 void furi_hal_power_suppress_charge_enter(void);
 void furi_hal_power_suppress_charge_exit(void);
