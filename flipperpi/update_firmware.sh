@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Safe source-based firmware updater for FlipperPi (preserves all Pi-specific port/ and flipperpi/ additions).
+# Usage: ./update_firmware.sh [git-tag-or-branch]
+set -euo pipefail
+
+REF="${1:-dev}"
+HOME_DIR="$HOME"
+FW_DIR="$HOME_DIR/flipperpi/firmware"
+PORT_DIR="$HOME_DIR/flipperpi/port"
+BIN="$PORT_DIR/build/flipperpi_real_os"
+BAK="$PORT_DIR/build/flipperpi_real_os.bak"
+LOG="$HOME_DIR/flipperpi/update.log"
+
+exec > >(tee -a "$LOG") 2>&1
+echo "=== [UPDATE] $(date -Is) target=$REF ==="
+
+cd "$FW_DIR"
+PREV_SHA="$(git rev-parse HEAD)"
+echo "[UPDATE] Previous firmware SHA: $PREV_SHA"
+
+# Save working binary for automatic rollback
+if [ -f "$BIN" ]; then
+    cp -f "$BIN" "$BAK"
+fi
+
+rollback() {
+    echo "[UPDATE] FAILED — rolling back firmware to $PREV_SHA and restoring previous binary!"
+    cd "$FW_DIR"
+    git checkout -f "$PREV_SHA" || true
+    git submodule update --init --depth 1 lib/mlib lib/heatshrink || true
+    if [ -f "$BAK" ]; then
+        cp -f "$BAK" "$BIN"
+    fi
+    sudo systemctl restart flipperpi-os.service || true
+    exit 1
+}
+trap rollback ERR
+
+git fetch --depth 1 origin "$REF" 2>/dev/null || git fetch --tags --depth 1 origin || true
+if git rev-parse --verify "$REF^{commit}" >/dev/null 2>&1; then
+    git checkout -f "$REF"
+elif git rev-parse --verify "origin/$REF^{commit}" >/dev/null 2>&1; then
+    git checkout -f "origin/$REF"
+else
+    echo "[UPDATE] Warning: ref '$REF' not found locally; staying on $PREV_SHA and rebuilding"
+fi
+
+git submodule update --init --depth 1 lib/mlib lib/heatshrink
+
+echo "[UPDATE] Re-generating Flipper assets_icons..."
+python3 scripts/assets.py icons assets/icons "$PORT_DIR/assets"
+
+echo "[UPDATE] Rebuilding flipperpi_real_os (all Pi additions in port/ preserved)..."
+bash "$PORT_DIR/build_real_os.sh"
+
+trap - ERR
+echo "[UPDATE] Restarting flipperpi-os.service..."
+sudo systemctl restart flipperpi-os.service
+sleep 2
+systemctl is-active flipperpi-os.service
+echo "=== [UPDATE] SUCCESS $(date -Is) now at $(cd "$FW_DIR" && git rev-parse --short HEAD) ==="

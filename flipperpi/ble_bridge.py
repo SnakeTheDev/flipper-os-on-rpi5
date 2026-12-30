@@ -7,8 +7,10 @@ operate on real POSIX directories (~/flipperpi/sd_root and ~/flipperpi/int_root)
 """
 import hashlib
 import os
+import re
 import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -19,7 +21,32 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "pb"))
 import flipper_pb2
 import gui_pb2
 import storage_pb2
+import system_pb2
 from ble_server import FlipperBLEServer
+
+UPDATE_SCRIPT = os.path.join(os.path.expanduser("~"), "flipperpi", "update_firmware.sh")
+
+
+def parse_update_ref(manifest_host_path: str) -> str:
+    """Extract a safe git tag/version from update.fuf or its parent directory name."""
+    try:
+        with open(manifest_host_path, "r", encoding="utf-8", errors="ignore") as f:
+            txt = f.read(4096)
+        for pat in (
+            r"^\s*Version:\s*([A-Za-z0-9._-]+)",
+            r"^\s*Target:\s*f\d+.*?([0-9]+\.[0-9]+\.[0-9]+)",
+            r"([0-9]+\.[0-9]+\.[0-9]+(?:-rc)?)",
+        ):
+            m = re.search(pat, txt, re.MULTILINE)
+            if m:
+                return m.group(1)
+    except OSError:
+        pass
+    parent = os.path.basename(os.path.dirname(manifest_host_path))
+    m = re.search(r"([0-9]+\.[0-9]+\.[0-9]+(?:-rc)?)", parent)
+    if m:
+        return m.group(1)
+    return "dev"
 
 SOCK_PATH = "/tmp/flipperpi.sock"
 HOME_DIR = os.path.expanduser("~")
@@ -232,6 +259,49 @@ class NativeOSBridge:
             dt.hour, dt.minute, dt.second = now.hour, now.minute, now.second
             dt.day, dt.month, dt.year = now.day, now.month, now.year
             dt.weekday = now.isoweekday()
+
+        elif which == "system_protobuf_version_request":
+            resp.system_protobuf_version_response.major = 0
+            resp.system_protobuf_version_response.minor = 25
+
+        elif which == "system_update_request":
+            manifest = (req.system_update_request.update_manifest or "").strip()
+            host = resolve_storage_path(manifest)
+            if host is None:
+                resp.system_update_response.code = system_pb2.UpdateResponse.ManifestPathInvalid
+            elif not os.path.isdir(os.path.dirname(host)):
+                resp.system_update_response.code = system_pb2.UpdateResponse.ManifestFolderNotFound
+            elif not os.path.isfile(host):
+                resp.system_update_response.code = system_pb2.UpdateResponse.ManifestInvalid
+            else:
+                ref = parse_update_ref(host)
+                print(f"[UPDATE] Accepted manifest={manifest} -> ref={ref}")
+                resp.system_update_response.code = system_pb2.UpdateResponse.OK
+                self.pending_update_ref = ref
+                if os.path.isfile(UPDATE_SCRIPT):
+                    def _run_update(target_ref):
+                        time.sleep(0.5)
+                        subprocess.run(["bash", UPDATE_SCRIPT, target_ref], check=False)
+                    threading.Thread(target=_run_update, args=(ref,), daemon=True).start()
+                else:
+                    print(f"[UPDATE] Warning: {UPDATE_SCRIPT} missing")
+
+        elif which == "system_reboot_request":
+            mode = req.system_reboot_request.mode
+            print(f"[RPC] Reboot requested mode={mode}")
+            resp.empty.SetInParent()
+            self.send_fn(frame_pb(resp))
+            def _do_reboot():
+                time.sleep(0.4)
+                if mode == system_pb2.RebootRequest.UPDATE and getattr(self, "pending_update_ref", None):
+                    ref = self.pending_update_ref
+                    self.pending_update_ref = None
+                    if os.path.isfile(UPDATE_SCRIPT):
+                        subprocess.run(["bash", UPDATE_SCRIPT, ref], check=False)
+                        return
+                subprocess.run(["sudo", "systemctl", "restart", "flipperpi-os.service"], check=False)
+            threading.Thread(target=_do_reboot, daemon=True).start()
+            return
 
         elif which == "system_set_datetime_request":
             resp.empty.SetInParent()
