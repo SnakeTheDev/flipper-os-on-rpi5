@@ -21,6 +21,8 @@ extern void fb_linux_present(const uint8_t* u8g2_buf_1024);
 extern void fb_linux_close(void);
 extern int ipc_bridge_start(FuriMessageQueue* input_mq);
 extern int32_t gui_srv(void* p);
+extern int32_t dolphin_srv(void* p);
+extern int32_t dialogs_srv(void* p);
 
 static volatile int g_need_reopen_menu = 0;
 
@@ -45,16 +47,16 @@ int main(void) {
 
     static uint8_t storage_dummy[16];
     static uint8_t notif_dummy[16];
-    static uint8_t dolphin_dummy[16];
-    static uint8_t dialogs_dummy[16];
     static uint8_t loader_dummy[16];
     furi_record_create(RECORD_STORAGE, storage_dummy);
     furi_record_create(RECORD_NOTIFICATION, notif_dummy);
-    furi_record_create(RECORD_DOLPHIN, dolphin_dummy);
-    furi_record_create(RECORD_DIALOGS, dialogs_dummy);
     furi_record_create(RECORD_LOADER, loader_dummy);
 
-    /* Start REAL unmodified Flipper gui_srv on a FuriThread */
+    /* Start REAL unmodified Flipper dolphin_srv + dialogs_srv + gui_srv */
+    FuriThread* dolphin_thread = furi_thread_alloc_ex("DolphinSrv", 4096, dolphin_srv, NULL);
+    furi_thread_start(dolphin_thread);
+    FuriThread* dialogs_thread = furi_thread_alloc_ex("DialogsSrv", 4096, dialogs_srv, NULL);
+    furi_thread_start(dialogs_thread);
     FuriThread* gui_thread = furi_thread_alloc_ex("GuiSrv", 8192, gui_srv, NULL);
     furi_thread_start(gui_thread);
 

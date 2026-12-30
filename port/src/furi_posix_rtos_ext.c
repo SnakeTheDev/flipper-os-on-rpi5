@@ -164,6 +164,10 @@ FuriThreadId furi_thread_get_current_id(void) {
     return (FuriThreadId)pthread_getspecific(g_tls_thread);
 }
 
+FuriThreadId furi_thread_get_id(FuriThread* thread) {
+    return (FuriThreadId)thread;
+}
+
 uint32_t furi_thread_flags_set(FuriThreadId thread_id, uint32_t flags) {
     FuriThread* t = (FuriThread*)thread_id;
     if (!t) return 0;

@@ -161,10 +161,34 @@ const size_t FLIPPER_SETTINGS_APPS_COUNT = sizeof(FLIPPER_SETTINGS_APPS) / sizeo
 const FlipperAppEntry FLIPPER_EXTERNAL_APPS[] = { { NULL, NULL, NULL, 0, NULL, 0 } };
 const size_t FLIPPER_EXTERNAL_APPS_COUNT = 0;
 
+static int32_t app_runner_cb(void* ctx) {
+    const FlipperAppEntry* entry = (const FlipperAppEntry*)ctx;
+    if (entry && entry->app) {
+        printf("[LOADER] Running real Flipper app: %s\n", entry->name);
+        return entry->app(NULL);
+    }
+    return 0;
+}
+
 bool loader_start_with_gui_error(void* loader, const char* name, const char* args) {
     (void)loader; (void)args;
-    printf("[LOADER] Start app requested: %s\n", name ? name : "(null)");
-    return true;
+    if (!name) return false;
+    for (size_t i = 0; i < FLIPPER_APPS_COUNT; i++) {
+        if (strcmp(FLIPPER_APPS[i].name, name) == 0) {
+            FuriThread* th = furi_thread_alloc_ex(name, FLIPPER_APPS[i].stack_size, app_runner_cb, (void*)&FLIPPER_APPS[i]);
+            furi_thread_start(th);
+            return true;
+        }
+    }
+    for (size_t i = 0; i < FLIPPER_SETTINGS_APPS_COUNT; i++) {
+        if (strcmp(FLIPPER_SETTINGS_APPS[i].name, name) == 0) {
+            FuriThread* th = furi_thread_alloc_ex(name, FLIPPER_SETTINGS_APPS[i].stack_size, app_runner_cb, (void*)&FLIPPER_SETTINGS_APPS[i]);
+            furi_thread_start(th);
+            return true;
+        }
+    }
+    printf("[LOADER] App not yet linked: %s\n", name);
+    return false;
 }
 
 /* ---------- Real Flipper archive_app stub only for missing external .fap loader ---------- */
