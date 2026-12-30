@@ -2,6 +2,7 @@
 flipperzero-firmware/
 flipperzero-protobuf/
 Flipper-Android-App/
+MyFirmware/
 
 # Build artifacts
 port/build/
