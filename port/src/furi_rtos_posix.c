@@ -53,13 +53,13 @@ void furi_log_tx(const uint8_t* data, size_t size) {
     if (data && size) fwrite(data, 1, size, stderr);
 }
 
-void __attribute__((noreturn)) furi_crash_implementation(const char* message) {
-    fprintf(stderr, "\n[FURI CRASH] %s\n", message ? message : "(null)");
+void __attribute__((noreturn)) __furi_crash_implementation(void) {
+    fprintf(stderr, "\n[FURI CRASH]\n");
     abort();
 }
 
-void __attribute__((noreturn)) furi_halt_implementation(const char* message) {
-    fprintf(stderr, "\n[FURI HALT] %s\n", message ? message : "(null)");
+void __attribute__((noreturn)) __furi_halt_implementation(void) {
+    fprintf(stderr, "\n[FURI HALT]\n");
     abort();
 }
 

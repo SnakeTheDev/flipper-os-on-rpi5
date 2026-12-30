@@ -1,4 +1,5 @@
-#include "furi_posix.h"
+#include <furi.h>
+#include <input/input.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
