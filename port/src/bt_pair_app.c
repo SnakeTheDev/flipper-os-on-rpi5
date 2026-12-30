@@ -44,14 +44,13 @@ static void scan_devices(BtPairCtx* c) {
             if (strncmp(line, "Device ", 7) == 0 && strlen(line) > 25) {
                 char mac[20] = "";
                 char name[64] = "";
-                if (sscanf(line + 7, "%17s %63[^\r\n]", mac, name) >= 1) {
-                    /* Skip entries whose name is just their MAC */
+                if (sscanf(line + 7, "%17s %63[^\r\n]", mac, name) >= 2 && name[0] != '\0') {
+                    /* Skip unnamed devices whose "name" is just their MAC address (XX-XX-XX-...) */
+                    bool is_mac_name = (strlen(name) == 17 && name[2] == '-' && name[5] == '-' &&
+                                        name[8] == '-' && name[11] == '-' && name[14] == '-');
+                    if (is_mac_name || strcmp(name, mac) == 0) continue;
                     snprintf(tmp[n].mac, sizeof(tmp[n].mac), "%.17s", mac);
-                    if (name[0] != '\0') {
-                        snprintf(tmp[n].name, sizeof(tmp[n].name), "%.20s", name);
-                    } else {
-                        snprintf(tmp[n].name, sizeof(tmp[n].name), "%.17s", mac);
-                    }
+                    snprintf(tmp[n].name, sizeof(tmp[n].name), "%.20s", name);
                     n++;
                 }
             }
