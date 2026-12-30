@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """
 Thin BlueZ BLE + Flipper Protobuf RPC bridge for the native C `flipperpi_os` binary.
-NO UI rendering happens here: frames come directly from /tmp/flipperpi.sock (real u8g2),
-and button presses are forwarded directly to the C OS FuriMessageQueue.
+NO UI rendering happens here: frames come directly from /tmp/flipperpi.sock (real OS),
+button presses go directly to the C OS FuriMessageQueue, and storage RPC commands
+operate on real POSIX directories (~/flipperpi/sd_root and ~/flipperpi/int_root).
 """
+import hashlib
 import os
+import shutil
 import socket
 import sys
 import threading
@@ -15,9 +18,40 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "pb"))
 
 import flipper_pb2
 import gui_pb2
+import storage_pb2
 from ble_server import FlipperBLEServer
 
 SOCK_PATH = "/tmp/flipperpi.sock"
+HOME_DIR = os.path.expanduser("~")
+EXT_ROOT = os.path.realpath(os.path.join(HOME_DIR, "flipperpi", "sd_root"))
+INT_ROOT = os.path.realpath(os.path.join(HOME_DIR, "flipperpi", "int_root"))
+os.makedirs(EXT_ROOT, exist_ok=True)
+os.makedirs(INT_ROOT, exist_ok=True)
+
+
+def resolve_storage_path(flipper_path: str):
+    """Map Flipper virtual paths (/ext, /any, /int) to sandboxed host paths."""
+    p = (flipper_path or "").strip()
+    if p == "/ext" or p.startswith("/ext/"):
+        root, rel = EXT_ROOT, p[4:].lstrip("/")
+    elif p == "/any" or p.startswith("/any/"):
+        root, rel = EXT_ROOT, p[4:].lstrip("/")
+    elif p == "/int" or p.startswith("/int/"):
+        root, rel = INT_ROOT, p[4:].lstrip("/")
+    else:
+        return None
+    full = os.path.realpath(os.path.join(root, rel))
+    if full != root and not full.startswith(root + os.sep):
+        return None
+    return full
+
+
+def file_md5(path: str) -> str:
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def encode_varint(n: int) -> bytes:
@@ -38,6 +72,25 @@ def frame_pb(msg: flipper_pb2.Main) -> bytes:
     return encode_varint(len(data)) + data
 
 
+DEVICE_PROPS = {
+    "hardware_model": "Flipper Zero",
+    "hardware_ver": "12",
+    "hardware_target": "7",
+    "hardware_body": "9",
+    "hardware_connect": "6",
+    "hardware_display": "1",
+    "hardware_color": "2",
+    "hardware_region": "2",
+    "hardware_name": "Pi0",
+    "firmware_origin_fork": "FlipperPi",
+    "firmware_origin_git": "local",
+    "firmware_version": "0.2.0-native-aarch64",
+    "firmware_build_date": "30-12-2026",
+    "protobuf_version_major": "0",
+    "protobuf_version_minor": "25",
+}
+
+
 class NativeOSBridge:
     def __init__(self, send_fn):
         self.send_fn = send_fn
@@ -46,6 +99,7 @@ class NativeOSBridge:
         self.last_frame = bytes(1024)
         self.streaming = False
         self.rx_buf = bytearray()
+        self.write_handles = {}  # command_id -> file handle
         threading.Thread(target=self._ipc_loop, daemon=True).start()
 
     def _ipc_loop(self):
@@ -104,6 +158,31 @@ class NativeOSBridge:
             del self.rx_buf[:idx + length]
             self._handle_msg(payload)
 
+    def _handle_storage_write(self, req: flipper_pb2.Main, resp: flipper_pb2.Main):
+        cid = req.command_id
+        wr = req.storage_write_request
+        fh = self.write_handles.get(cid)
+        if fh is None:
+            host = resolve_storage_path(wr.path)
+            if host is None:
+                resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
+                self.send_fn(frame_pb(resp))
+                return
+            os.makedirs(os.path.dirname(host), exist_ok=True)
+            try:
+                fh = open(host, "wb")
+            except OSError:
+                resp.command_status = flipper_pb2.ERROR_STORAGE_INTERNAL
+                self.send_fn(frame_pb(resp))
+                return
+            self.write_handles[cid] = fh
+        if wr.file.data:
+            fh.write(wr.file.data)
+        if not req.has_next:
+            fh.close()
+            self.write_handles.pop(cid, None)
+            self.send_fn(frame_pb(resp))
+
     def _handle_msg(self, payload: bytes):
         req = flipper_pb2.Main()
         try:
@@ -123,24 +202,7 @@ class NativeOSBridge:
             resp.system_ping_response.data = req.system_ping_request.data
 
         elif which == "system_device_info_request":
-            kv = {
-                "hardware_model": "Flipper Zero",
-                "hardware_ver": "12",
-                "hardware_target": "7",
-                "hardware_body": "9",
-                "hardware_connect": "6",
-                "hardware_display": "1",
-                "hardware_color": "2",
-                "hardware_region": "2",
-                "hardware_name": "Pi0",
-                "firmware_origin_fork": "FlipperPi",
-                "firmware_origin_git": "local",
-                "firmware_version": "0.1.0-u8g2-aarch64",
-                "firmware_build_date": "30-12-2026",
-                "protobuf_version_major": "0",
-                "protobuf_version_minor": "25",
-            }
-            items = list(kv.items())
+            items = list(DEVICE_PROPS.items())
             for i, (k, v) in enumerate(items):
                 r = flipper_pb2.Main()
                 r.command_id = req.command_id
@@ -150,6 +212,15 @@ class NativeOSBridge:
                 r.system_device_info_response.value = v
                 self.send_fn(frame_pb(r))
             return
+
+        elif which == "property_get_request":
+            key = req.property_get_request.key
+            val = DEVICE_PROPS.get(key)
+            if val is not None:
+                resp.property_get_response.key = key
+                resp.property_get_response.value = val
+            else:
+                resp.command_status = flipper_pb2.ERROR_INVALID_PARAMETERS
 
         elif which == "system_power_info_request":
             resp.system_power_info_response.key = "charge_level"
@@ -161,6 +232,9 @@ class NativeOSBridge:
             dt.hour, dt.minute, dt.second = now.hour, now.minute, now.second
             dt.day, dt.month, dt.year = now.day, now.month, now.year
             dt.weekday = now.isoweekday()
+
+        elif which == "system_set_datetime_request":
+            resp.empty.SetInParent()
 
         elif which == "gui_start_screen_stream_request":
             self.streaming = True
@@ -189,8 +263,142 @@ class NativeOSBridge:
                     self.send_key(code)
 
         elif which == "storage_info_request":
-            resp.storage_info_response.total_space = 32 * 1024 * 1024 * 1024
-            resp.storage_info_response.free_space = 24 * 1024 * 1024 * 1024
+            host = resolve_storage_path(req.storage_info_request.path or "/ext")
+            if host is None:
+                resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
+            else:
+                usage = shutil.disk_usage(host)
+                resp.storage_info_response.total_space = usage.total
+                resp.storage_info_response.free_space = usage.free
+
+        elif which == "storage_list_request":
+            lr = req.storage_list_request
+            host = resolve_storage_path(lr.path)
+            if host is None:
+                resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
+            elif not os.path.isdir(host):
+                resp.command_status = flipper_pb2.ERROR_STORAGE_NOT_EXIST
+            else:
+                entries = sorted(os.listdir(host))
+                for name in entries:
+                    full = os.path.join(host, name)
+                    try:
+                        st = os.stat(full)
+                    except OSError:
+                        continue
+                    f_msg = resp.storage_list_response.file.add()
+                    f_msg.name = name
+                    if os.path.isdir(full):
+                        f_msg.type = storage_pb2.File.DIR
+                        f_msg.size = 0
+                    else:
+                        f_msg.type = storage_pb2.File.FILE
+                        f_msg.size = st.st_size
+                        if lr.include_md5 and (lr.filter_max_size == 0 or st.st_size <= lr.filter_max_size):
+                            f_msg.md5sum = file_md5(full)
+
+        elif which == "storage_stat_request":
+            host = resolve_storage_path(req.storage_stat_request.path)
+            if host is None:
+                resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
+            elif not os.path.exists(host):
+                resp.command_status = flipper_pb2.ERROR_STORAGE_NOT_EXIST
+            else:
+                st = os.stat(host)
+                fm = resp.storage_stat_response.file
+                fm.name = os.path.basename(host)
+                if os.path.isdir(host):
+                    fm.type = storage_pb2.File.DIR
+                    fm.size = 0
+                else:
+                    fm.type = storage_pb2.File.FILE
+                    fm.size = st.st_size
+
+        elif which == "storage_read_request":
+            host = resolve_storage_path(req.storage_read_request.path)
+            if host is None:
+                resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
+            elif not os.path.isfile(host):
+                resp.command_status = flipper_pb2.ERROR_STORAGE_NOT_EXIST
+            else:
+                with open(host, "rb") as f:
+                    data = f.read()
+                if not data:
+                    self.send_fn(frame_pb(resp))
+                    return
+                chunk_size = 512
+                for off in range(0, len(data), chunk_size):
+                    r = flipper_pb2.Main()
+                    r.command_id = req.command_id
+                    r.command_status = flipper_pb2.OK
+                    r.has_next = (off + chunk_size) < len(data)
+                    r.storage_read_response.file.data = data[off:off + chunk_size]
+                    self.send_fn(frame_pb(r))
+                return
+
+        elif which == "storage_write_request":
+            self._handle_storage_write(req, resp)
+            return
+
+        elif which == "storage_mkdir_request":
+            host = resolve_storage_path(req.storage_mkdir_request.path)
+            if host is None:
+                resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
+            elif os.path.exists(host):
+                resp.command_status = flipper_pb2.ERROR_STORAGE_EXIST
+            else:
+                os.makedirs(host, exist_ok=True)
+                resp.empty.SetInParent()
+
+        elif which == "storage_delete_request":
+            dr = req.storage_delete_request
+            host = resolve_storage_path(dr.path)
+            if host is None or host in (EXT_ROOT, INT_ROOT):
+                resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
+            elif not os.path.exists(host):
+                resp.command_status = flipper_pb2.ERROR_STORAGE_NOT_EXIST
+            elif os.path.isdir(host):
+                if dr.recursive:
+                    shutil.rmtree(host)
+                else:
+                    try:
+                        os.rmdir(host)
+                    except OSError:
+                        resp.command_status = flipper_pb2.ERROR_STORAGE_DIR_NOT_EMPTY
+            else:
+                os.unlink(host)
+            if resp.command_status == flipper_pb2.OK:
+                resp.empty.SetInParent()
+
+        elif which == "storage_rename_request":
+            rr = req.storage_rename_request
+            src = resolve_storage_path(rr.old_path)
+            dst = resolve_storage_path(rr.new_path)
+            if src is None or dst is None:
+                resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
+            elif not os.path.exists(src):
+                resp.command_status = flipper_pb2.ERROR_STORAGE_NOT_EXIST
+            else:
+                os.rename(src, dst)
+                resp.empty.SetInParent()
+
+        elif which == "storage_md5sum_request":
+            host = resolve_storage_path(req.storage_md5sum_request.path)
+            if host is None:
+                resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
+            elif not os.path.isfile(host):
+                resp.command_status = flipper_pb2.ERROR_STORAGE_NOT_EXIST
+            else:
+                resp.storage_md5sum_response.md5sum = file_md5(host)
+
+        elif which == "storage_timestamp_request":
+            host = resolve_storage_path(req.storage_timestamp_request.path)
+            if host is None:
+                resp.command_status = flipper_pb2.ERROR_STORAGE_INVALID_NAME
+            elif not os.path.exists(host):
+                resp.command_status = flipper_pb2.ERROR_STORAGE_NOT_EXIST
+            else:
+                resp.storage_timestamp_response.timestamp = int(os.stat(host).st_mtime)
 
         elif which == "stop_session":
             self.streaming = False
