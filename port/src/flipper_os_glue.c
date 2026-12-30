@@ -237,6 +237,7 @@ static int32_t u2f_stub_app(void* p)    { (void)p; return show_hw_dialog("U2F", 
 /* ---------- Real Flipper main menu registry (full stock order!) ---------- */
 extern int32_t about_settings_app(void* p);
 extern int32_t passport_app(void* p);
+extern int32_t bt_pair_settings_app(void* p);
 
 typedef struct {
     const int32_t (*app)(void*);
@@ -261,7 +262,8 @@ const FlipperAppEntry FLIPPER_APPS[] = {
 const size_t FLIPPER_APPS_COUNT = sizeof(FLIPPER_APPS) / sizeof(FLIPPER_APPS[0]);
 
 const FlipperAppEntry FLIPPER_SETTINGS_APPS[] = {
-    { about_settings_app, "About", "about", 2048, &I_settings_10px, 0 },
+    { bt_pair_settings_app, "Bluetooth", "bt_pair", 4096, &I_Bluetooth_Idle_5x8, 0 },
+    { about_settings_app,   "About",     "about",   2048, &I_settings_10px,     0 },
 };
 const size_t FLIPPER_SETTINGS_APPS_COUNT = sizeof(FLIPPER_SETTINGS_APPS) / sizeof(FLIPPER_SETTINGS_APPS[0]);
 

@@ -1,0 +1,213 @@
+#include <furi.h>
+#include <gui/gui.h>
+#include <gui/view_port.h>
+#include <gui/elements.h>
+#include <input/input.h>
+
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_BT_DEVS 16
+
+typedef struct {
+    char mac[20];
+    char name[32];
+} BtDevice;
+
+typedef struct {
+    BtDevice devs[MAX_BT_DEVS];
+    int count;
+    int selected;
+    char status[40];
+    volatile bool busy;
+    pthread_mutex_t lock;
+    FuriMessageQueue* mq;
+} BtPairCtx;
+
+static void scan_devices(BtPairCtx* c) {
+    pthread_mutex_lock(&c->lock);
+    c->busy = true;
+    snprintf(c->status, sizeof(c->status), "Scanning...");
+    pthread_mutex_unlock(&c->lock);
+
+    int rc = system("bluetoothctl --timeout 5 scan on >/dev/null 2>&1");
+    (void)rc;
+
+    BtDevice tmp[MAX_BT_DEVS];
+    int n = 0;
+    FILE* fp = popen("bluetoothctl devices 2>/dev/null", "r");
+    if (fp) {
+        char line[256];
+        while (n < MAX_BT_DEVS && fgets(line, sizeof(line), fp)) {
+            if (strncmp(line, "Device ", 7) == 0 && strlen(line) > 25) {
+                char mac[20] = "";
+                char name[64] = "";
+                if (sscanf(line + 7, "%17s %63[^\r\n]", mac, name) >= 1) {
+                    /* Skip entries whose name is just their MAC */
+                    snprintf(tmp[n].mac, sizeof(tmp[n].mac), "%.17s", mac);
+                    if (name[0] != '\0') {
+                        snprintf(tmp[n].name, sizeof(tmp[n].name), "%.20s", name);
+                    } else {
+                        snprintf(tmp[n].name, sizeof(tmp[n].name), "%.17s", mac);
+                    }
+                    n++;
+                }
+            }
+        }
+        pclose(fp);
+    }
+
+    pthread_mutex_lock(&c->lock);
+    memcpy(c->devs, tmp, sizeof(tmp));
+    c->count = n;
+    if (c->selected >= n) c->selected = (n > 0) ? n - 1 : 0;
+    snprintf(c->status, sizeof(c->status), n > 0 ? "OK: Pair  >: Scan" : "No devices found");
+    c->busy = false;
+    pthread_mutex_unlock(&c->lock);
+}
+
+static void* scan_thread(void* arg) {
+    scan_devices((BtPairCtx*)arg);
+    return NULL;
+}
+
+typedef struct {
+    BtPairCtx* ctx;
+    char mac[20];
+} PairArg;
+
+static void* pair_thread(void* arg) {
+    PairArg* pa = (PairArg*)arg;
+    BtPairCtx* c = pa->ctx;
+    char mac[20];
+    snprintf(mac, sizeof(mac), "%s", pa->mac);
+    free(pa);
+
+    pthread_mutex_lock(&c->lock);
+    c->busy = true;
+    snprintf(c->status, sizeof(c->status), "Pairing...");
+    pthread_mutex_unlock(&c->lock);
+
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd),
+        "bluetoothctl trust %s >/dev/null 2>&1; "
+        "bluetoothctl pair %s >/dev/null 2>&1; "
+        "bluetoothctl connect %s >/dev/null 2>&1",
+        mac, mac, mac);
+    int rc = system(cmd);
+
+    pthread_mutex_lock(&c->lock);
+    snprintf(c->status, sizeof(c->status), (rc == 0) ? "Connected!" : "Pair failed");
+    c->busy = false;
+    pthread_mutex_unlock(&c->lock);
+    return NULL;
+}
+
+static void bt_draw_cb(Canvas* canvas, void* ctx) {
+    BtPairCtx* c = (BtPairCtx*)ctx;
+    pthread_mutex_lock(&c->lock);
+    int count = c->count;
+    int sel = c->selected;
+    char status[40];
+    snprintf(status, sizeof(status), "%s", c->status);
+
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 3, 11, "Bluetooth Pair");
+    canvas_draw_line(canvas, 0, 14, 127, 14);
+
+    canvas_set_font(canvas, FontSecondary);
+    int start = sel - 1;
+    if (start < 0) start = 0;
+    if (start > count - 3) start = count - 3;
+    if (start < 0) start = 0;
+
+    for (int i = 0; i < 3 && (start + i) < count; i++) {
+        int idx = start + i;
+        int y = 17 + i * 11;
+        if (idx == sel) {
+            canvas_set_color(canvas, ColorBlack);
+            elements_slightly_rounded_box(canvas, 1, y, 121, 11);
+            canvas_set_color(canvas, ColorWhite);
+            canvas_draw_str(canvas, 5, y + 9, c->devs[idx].name);
+            canvas_set_color(canvas, ColorBlack);
+        } else {
+            canvas_draw_str(canvas, 5, y + 9, c->devs[idx].name);
+        }
+    }
+    if (count > 0) elements_scrollbar(canvas, sel, count);
+
+    canvas_draw_line(canvas, 0, 51, 127, 51);
+    canvas_draw_str_aligned(canvas, 64, 62, AlignCenter, AlignBottom, status);
+    pthread_mutex_unlock(&c->lock);
+}
+
+static void bt_input_cb(InputEvent* ev, void* ctx) {
+    BtPairCtx* c = (BtPairCtx*)ctx;
+    if (c && c->mq) furi_message_queue_put(c->mq, ev, 0);
+}
+
+int32_t bt_pair_settings_app(void* p) {
+    (void)p;
+    BtPairCtx c;
+    memset(&c, 0, sizeof(c));
+    pthread_mutex_init(&c.lock, NULL);
+    c.mq = furi_message_queue_alloc(8, sizeof(InputEvent));
+    snprintf(c.status, sizeof(c.status), "Starting scan...");
+
+    ViewPort* vp = view_port_alloc();
+    view_port_draw_callback_set(vp, bt_draw_cb, &c);
+    view_port_input_callback_set(vp, bt_input_cb, &c);
+    Gui* gui = furi_record_open(RECORD_GUI);
+    gui_add_view_port(gui, vp, GuiLayerFullscreen);
+
+    pthread_t th;
+    pthread_create(&th, NULL, scan_thread, &c);
+    pthread_detach(th);
+
+    bool running = true;
+    while (running) {
+        InputEvent ev;
+        if (furi_message_queue_get(c.mq, &ev, 300) == FuriStatusOk) {
+            if (ev.type == InputTypePress) {
+                if (ev.key == InputKeyBack) {
+                    running = false;
+                } else if (ev.key == InputKeyUp) {
+                    pthread_mutex_lock(&c.lock);
+                    if (c.count > 0) c.selected = (c.selected - 1 + c.count) % c.count;
+                    pthread_mutex_unlock(&c.lock);
+                } else if (ev.key == InputKeyDown) {
+                    pthread_mutex_lock(&c.lock);
+                    if (c.count > 0) c.selected = (c.selected + 1) % c.count;
+                    pthread_mutex_unlock(&c.lock);
+                } else if (ev.key == InputKeyRight && !c.busy) {
+                    pthread_t sth;
+                    pthread_create(&sth, NULL, scan_thread, &c);
+                    pthread_detach(sth);
+                } else if (ev.key == InputKeyOk && !c.busy) {
+                    pthread_mutex_lock(&c.lock);
+                    if (c.count > 0) {
+                        PairArg* pa = malloc(sizeof(PairArg));
+                        pa->ctx = &c;
+                        snprintf(pa->mac, sizeof(pa->mac), "%s", c.devs[c.selected].mac);
+                        pthread_t pth;
+                        pthread_create(&pth, NULL, pair_thread, pa);
+                        pthread_detach(pth);
+                    }
+                    pthread_mutex_unlock(&c.lock);
+                }
+            }
+        }
+        view_port_update(vp);
+    }
+
+    gui_remove_view_port(gui, vp);
+    view_port_free(vp);
+    furi_record_close(RECORD_GUI);
+    furi_message_queue_free(c.mq);
+    pthread_mutex_destroy(&c.lock);
+    return 0;
+}
