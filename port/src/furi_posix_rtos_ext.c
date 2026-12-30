@@ -127,6 +127,10 @@ static void* thread_trampoline(void* arg) {
     return NULL;
 }
 
+FuriThread* furi_thread_alloc(void) {
+    return furi_thread_alloc_ex("thread", 4096, NULL, NULL);
+}
+
 FuriThread* furi_thread_alloc_ex(const char* name, uint32_t stack_size, FuriThreadCallback callback, void* context) {
     (void)stack_size;
     FuriThread* t = calloc(1, sizeof(FuriThread));

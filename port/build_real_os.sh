@@ -62,6 +62,7 @@ gcc -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.new \
   obj_services/flipper_os_glue.o \
   obj_services/gui.o \
   obj_services/view_holder.o \
+  obj_services/view_stack.o \
   obj_services/dialogs.o \
   obj_services/dialogs_api.o \
   obj_services/dialogs_module_message.o \
@@ -93,6 +94,9 @@ gcc -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.new \
   obj_apps/storage_settings/*.o \
   obj_apps/system_settings.o \
   obj_apps/archive/*.o \
+  obj_services/desktop_srv/*.o \
+  obj_services/desktop_view_*.o \
+  obj_services/desktop_extra/*.o \
   -lpthread -lm -lrt
 
 mv -f build/flipperpi_real_os.new build/flipperpi_real_os

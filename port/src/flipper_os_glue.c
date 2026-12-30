@@ -124,6 +124,11 @@ FS_Error storage_sd_unmount(Storage* storage) { (void)storage; return FSE_NOT_RE
 bool storage_simply_remove_recursive(Storage* storage, const char* path) {
     return storage_common_remove(storage, path) == FSE_OK;
 }
+bool storage_file_truncate(File* file) { (void)file; return true; }
+void storage_get_next_filename(Storage* storage, const char* dirname, const char* filename, const char* fileextension, FuriString* nextfilename, uint8_t max_len) {
+    (void)storage; (void)dirname; (void)fileextension; (void)max_len;
+    if (nextfilename && filename) furi_string_set_str(nextfilename, filename);
+}
 static FuriPubSub* g_loader_pubsub = NULL;
 FuriPubSub* loader_get_pubsub(void* loader) {
     (void)loader;
@@ -193,6 +198,21 @@ bool file_info_is_dir(const FileInfo* file_info) {
 
 const char* furi_hal_region_get_name(void) {
     return "US";
+}
+uint8_t version_get_target(const void* v) { (void)v; return 7; }
+bool power_is_battery_healthy(Power* power) { (void)power; return true; }
+void cli_vcp_enable(void* cli) { (void)cli; }
+void cli_vcp_disable(void* cli) { (void)cli; }
+uint32_t furi_timer_get_expire_time(FuriTimer* instance) { (void)instance; return 0; }
+bool loader_is_locked(void* loader) { (void)loader; return false; }
+extern bool loader_start_with_gui_error(void* loader, const char* name, const char* args);
+bool loader_start_detached_with_gui_error(void* loader, const char* name, const char* args) {
+    return loader_start_with_gui_error(loader, name, args);
+}
+extern void flippi_request_open_menu(void);
+void loader_show_menu(void* loader) {
+    (void)loader;
+    flippi_request_open_menu();
 }
 
 /* ---------- Real Flipper u8g2 display setup hooked to Linux framebuffer ---------- */
