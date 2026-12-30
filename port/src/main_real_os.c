@@ -82,20 +82,16 @@ int main(void) {
         }
         InputEvent ev;
         if (furi_message_queue_get(input_mq, &ev, 200) == FuriStatusOk) {
-            bool was_app = loader_is_app_running();
+            /* Always deliver a complete complementary Press -> Short -> Release triplet */
             ev.sequence = ++seq;
             ev.type = InputTypePress;
             furi_pubsub_publish(input_events, &ev);
             furi_delay_ms(10);
-            /* Only skip trailing Short/Release if Press already closed the app */
-            bool now_app = loader_is_app_running();
-            if (!(was_app && !now_app && ev.key == InputKeyBack)) {
-                ev.type = InputTypeShort;
-                furi_pubsub_publish(input_events, &ev);
-                furi_delay_ms(10);
-                ev.type = InputTypeRelease;
-                furi_pubsub_publish(input_events, &ev);
-            }
+            ev.type = InputTypeShort;
+            furi_pubsub_publish(input_events, &ev);
+            furi_delay_ms(10);
+            ev.type = InputTypeRelease;
+            furi_pubsub_publish(input_events, &ev);
         }
     }
 

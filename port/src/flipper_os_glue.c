@@ -193,7 +193,7 @@ static int32_t subghz_rtl_app(void* p) {
     while (running) {
         InputEvent ev;
         if (furi_message_queue_get(s.mq, &ev, 300) == FuriStatusOk) {
-            if (ev.type == InputTypePress) {
+            if (ev.type == InputTypeShort) {
                 if (ev.key == InputKeyBack || ev.key == InputKeyLeft) running = false;
                 else if (ev.key == InputKeyRight || ev.key == InputKeyDown) {
                     s.freq_idx = (s.freq_idx + 1) % 4;
@@ -258,7 +258,7 @@ static int32_t show_hw_dialog(const char* header, const char* line1, const char*
     while (running) {
         InputEvent ev;
         if (furi_message_queue_get(d.mq, &ev, 200) == FuriStatusOk) {
-            if (ev.type == InputTypePress && (ev.key == InputKeyBack || ev.key == InputKeyLeft || ev.key == InputKeyOk)) {
+            if (ev.type == InputTypeShort && (ev.key == InputKeyBack || ev.key == InputKeyLeft || ev.key == InputKeyOk)) {
                 running = false;
             }
         }

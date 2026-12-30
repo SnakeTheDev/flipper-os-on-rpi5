@@ -216,7 +216,7 @@ int32_t bt_pair_settings_app(void* p) {
     while (running) {
         InputEvent ev;
         if (furi_message_queue_get(c->mq, &ev, 300) == FuriStatusOk) {
-            if (ev.type == InputTypePress) {
+            if (ev.type == InputTypeShort) {
                 if (ev.key == InputKeyBack) {
                     running = false;
                 } else if (ev.key == InputKeyUp) {
