@@ -102,6 +102,32 @@ FuriStatus furi_stream_buffer_reset(FuriStreamBuffer* stream_buffer) {
     (void)stream_buffer;
     return FuriStatusOk;
 }
+bool furi_stream_buffer_is_full(FuriStreamBuffer* stream_buffer) {
+    (void)stream_buffer;
+    return false;
+}
+bool furi_stream_set_trigger_level(FuriStreamBuffer* stream_buffer, size_t trigger_level) {
+    (void)stream_buffer; (void)trigger_level;
+    return true;
+}
+uint32_t furi_thread_flags_get(void) { return 0; }
+void furi_thread_set_callback(FuriThread* thread, FuriThreadCallback callback) { (void)thread; (void)callback; }
+int32_t furi_thread_get_return_code(FuriThread* thread) { (void)thread; return 0; }
+
+/* Infrared HAL no-ops (receive/transmit IR diode not populated on Pi 5) */
+bool furi_hal_infrared_is_busy(void) { return false; }
+int furi_hal_infrared_detect_tx_output(void) { return 0; }
+void furi_hal_infrared_set_tx_output(int pin) { (void)pin; }
+void furi_hal_infrared_async_rx_start(void) {}
+void furi_hal_infrared_async_rx_stop(void) {}
+void furi_hal_infrared_async_rx_set_capture_isr_callback(void* cb, void* ctx) { (void)cb; (void)ctx; }
+void furi_hal_infrared_async_rx_set_timeout_isr_callback(void* cb, void* ctx) { (void)cb; (void)ctx; }
+void furi_hal_infrared_async_rx_set_timeout(uint32_t timeout_us) { (void)timeout_us; }
+void furi_hal_infrared_async_tx_start(uint32_t freq, float duty_cycle) { (void)freq; (void)duty_cycle; }
+void furi_hal_infrared_async_tx_stop(void) {}
+void furi_hal_infrared_async_tx_wait_termination(void) {}
+void furi_hal_infrared_async_tx_set_data_isr_callback(void* cb, void* ctx) { (void)cb; (void)ctx; }
+void furi_hal_infrared_async_tx_set_signal_sent_isr_callback(void* cb, void* ctx) { (void)cb; (void)ctx; }
 
 /* Storage convenience helpers */
 bool storage_simply_mkdir(Storage* storage, const char* path) {

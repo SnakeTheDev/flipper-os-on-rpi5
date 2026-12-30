@@ -13,6 +13,7 @@ INC=(
   -I"$FW_DIR/lib/toolbox" -I"$FW_DIR/lib/datetime"
   -I"$FW_DIR/lib/flipper_format"
   -I"$FW_DIR/lib/subghz" -I"$FW_DIR/lib/drivers"
+  -I"$FW_DIR/lib/infrared" -I"$FW_DIR/lib/infrared/encoder_decoder" -I"$FW_DIR/lib/infrared/signal" -I"$FW_DIR/lib/infrared/worker"
   -I"$FW_DIR/lib/mlib" -I"$FW_DIR/lib/u8g2"
   -I"$FW_DIR/applications/services"
   -I"$FW_DIR/applications/main"
@@ -78,6 +79,8 @@ compile_dir obj_apps/storage_settings "$FW_DIR/applications/settings/storage_set
   "$FW_DIR"/applications/settings/storage_settings/scenes/*.c
 mkdir -p obj_apps/settings_extra
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/value_index.c" -o obj_apps/settings_extra/value_index.o
+gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/services/gui/modules/button_panel.c" -o obj_apps/settings_extra/button_panel.o
+gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/services/gui/modules/button_menu.c" -o obj_apps/settings_extra/button_menu.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/settings_helpers/submenu_based.c" -o obj_apps/settings_extra/submenu_based.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/services/locale/locale.c" -o obj_apps/settings_extra/locale.o
 for f in "$FW_DIR"/applications/settings/clock_settings/*.c \
@@ -112,6 +115,10 @@ compile_dir obj_apps/subghz "$FW_DIR/applications/main/subghz" \
   $(find "$FW_DIR/applications/main/subghz" -name "*.c" | sort)
 compile_dir obj_apps/lib_subghz "$FW_DIR/lib/subghz" \
   $(find "$FW_DIR/lib/subghz" -name "*.c" ! -name "subghz_keystore.c" | sort)
+compile_dir obj_apps/infrared "$FW_DIR/applications/main/infrared" \
+  $(find "$FW_DIR/applications/main/infrared" -name "*.c" | sort)
+compile_dir obj_apps/lib_infrared "$FW_DIR/lib/infrared" \
+  $(find "$FW_DIR/lib/infrared" -name "*.c" | sort)
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/name_generator.c" -o obj_apps/settings_extra/name_generator.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/protocols/protocol_dict.c" -o obj_apps/settings_extra/protocol_dict.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/pretty_format.c" -o obj_apps/settings_extra/pretty_format.o
@@ -199,6 +206,8 @@ gcc -no-pie -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.ne
   obj_apps/lib_lfrfid/*.o \
   obj_apps/subghz/*.o \
   obj_apps/lib_subghz/*.o \
+  obj_apps/infrared/*.o \
+  obj_apps/lib_infrared/*.o \
   obj_apps/archive/*.o \
   obj_services/desktop_srv/*.o \
   obj_services/desktop_view_*.o \

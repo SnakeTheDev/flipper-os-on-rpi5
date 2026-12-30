@@ -524,6 +524,7 @@ extern int32_t gpio_app(void* p);
 extern int32_t ibutton_app(void* p);
 extern int32_t lfrfid_app(void* p);
 extern int32_t subghz_app(void* p);
+extern int32_t infrared_app(void* p);
 extern int32_t clock_settings(void* p);
 extern int32_t notification_settings_app(void* p);
 extern int32_t power_settings_app(void* p);
@@ -536,7 +537,7 @@ const FlipperInternalApplication FLIPPER_APPS[] = {
     { subghz_app,       "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     FlipperInternalApplicationFlagDefault },
     { lfrfid_app,       "125 kHz RFID", "lfrfid",   2048, &I_125_10px,      FlipperInternalApplicationFlagDefault },
     { nfc_stub_app,     "NFC",          "nfc",      2048, &I_Nfc_10px,      FlipperInternalApplicationFlagDefault },
-    { ir_stub_app,      "Infrared",     "infrared", 2048, &I_ir_10px,       FlipperInternalApplicationFlagDefault },
+    { infrared_app,     "Infrared",     "infrared", 2048, &I_ir_10px,       FlipperInternalApplicationFlagDefault },
     { gpio_app,         "GPIO",         "gpio",     2048, &I_settings_10px, FlipperInternalApplicationFlagDefault },
     { ibutton_app,      "iButton",      "ibutton",  2048, &I_ibutt_10px,    FlipperInternalApplicationFlagDefault },
     { badusb_stub_app,  "Bad USB",      "badusb",   2048, &I_badusb_10px,   FlipperInternalApplicationFlagDefault },
