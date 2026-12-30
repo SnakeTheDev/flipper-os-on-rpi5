@@ -1,0 +1,9 @@
+#pragma once
+#include <furi_hal_gpio.h>
+#include <furi_hal_resources.h>
+#include <furi_hal_rtc.h>
+#include <furi_hal_power.h>
+#include <furi_hal_clock.h>
+#include <furi_hal_version.h>
+#include <furi_hal_spi.h>
+#include <furi_hal_i2c.h>

@@ -1,0 +1,11 @@
+# Upstream cloned repositories (kept separately)
+flipperzero-firmware/
+flipperzero-protobuf/
+Flipper-Android-App/
+
+# Build artifacts
+port/build/
+*.o
+*.log
+__pycache__/
+*.pyc
