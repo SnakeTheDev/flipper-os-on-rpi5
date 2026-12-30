@@ -306,6 +306,10 @@ class NativeOSBridge:
         elif which == "system_set_datetime_request":
             resp.empty.SetInParent()
 
+        elif which == "system_play_audiovisual_alert_request":
+            print("[RPC] Audiovisual alert (Find My Flipper)")
+            resp.empty.SetInParent()
+
         elif which == "gui_start_screen_stream_request":
             self.streaming = True
             self.send_fn(frame_pb(resp))

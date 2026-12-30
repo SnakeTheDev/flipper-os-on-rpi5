@@ -121,6 +121,19 @@ const char* storage_error_get_desc(FS_Error error_id) {
 FS_Error storage_sd_format(Storage* storage) { (void)storage; return FSE_NOT_READY; }
 FS_Error storage_sd_mount(Storage* storage) { (void)storage; return FSE_OK; }
 FS_Error storage_sd_unmount(Storage* storage) { (void)storage; return FSE_NOT_READY; }
+bool storage_simply_remove_recursive(Storage* storage, const char* path) {
+    return storage_common_remove(storage, path) == FSE_OK;
+}
+static FuriPubSub* g_loader_pubsub = NULL;
+FuriPubSub* loader_get_pubsub(void* loader) {
+    (void)loader;
+    if (!g_loader_pubsub) g_loader_pubsub = furi_pubsub_alloc();
+    return g_loader_pubsub;
+}
+bool flipper_application_load_name_and_icon(FuriString* path, Storage* storage, uint8_t** icon_ptr, FuriString* item_name) {
+    (void)path; (void)storage; (void)icon_ptr; (void)item_name;
+    return false;
+}
 
 void power_get_info(Power* power, PowerInfo* info) {
     (void)power;
@@ -471,6 +484,7 @@ static int32_t apps_browser_app(void* p) {
 extern int32_t about_settings_app(void* p);
 extern int32_t passport_app(void* p);
 extern int32_t bt_pair_settings_app(void* p);
+extern int32_t archive_app(void* p);
 extern int32_t clock_settings(void* p);
 extern int32_t notification_settings_app(void* p);
 extern int32_t power_settings_app(void* p);
@@ -486,6 +500,7 @@ const FlipperInternalApplication FLIPPER_APPS[] = {
     { ibutton_stub_app, "iButton",      "ibutton",  2048, &I_ibutt_10px,    FlipperInternalApplicationFlagDefault },
     { badusb_stub_app,  "Bad USB",      "badusb",   2048, &I_badusb_10px,   FlipperInternalApplicationFlagDefault },
     { u2f_stub_app,     "U2F",          "u2f",      2048, &I_file_10px,     FlipperInternalApplicationFlagDefault },
+    { archive_app,      "Archive",      "archive",  4096, &I_dir_10px,      FlipperInternalApplicationFlagDefault },
     { passport_app,     "Passport",     "passport", 2048, &I_settings_10px, FlipperInternalApplicationFlagDefault },
 };
 const size_t FLIPPER_APPS_COUNT = sizeof(FLIPPER_APPS) / sizeof(FLIPPER_APPS[0]);
@@ -578,7 +593,6 @@ bool loader_start_with_gui_error(void* loader, const char* name, const char* arg
     return false;
 }
 
-void archive_favorites_handle_setting_pin_unpin(void* file_path) { (void)file_path; }
 void notification_message(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
 void notification_internal_message(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
 void notification_message_block(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
