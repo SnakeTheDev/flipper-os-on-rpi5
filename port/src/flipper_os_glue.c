@@ -18,6 +18,9 @@
 
 extern void subghz_sdr_start(int freq_idx);
 extern void subghz_sdr_set_freq(int freq_idx);
+extern void subghz_sdr_set_gain(int gain_idx);
+extern int subghz_sdr_get_gain(void);
+extern int subghz_sdr_get_history(char out[][40], int max_items);
 extern void subghz_sdr_stop(void);
 extern void subghz_sdr_get_status(int* rx_count, char* model_out, size_t model_sz);
 
@@ -143,35 +146,91 @@ uint8_t u8x8_hw_spi_stm32(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_
     return 1;
 }
 
-/* ---------- Real Flipper ViewPort app for RTL-SDR Sub-GHz RX ---------- */
+/* ---------- Real Flipper ViewPort app for RTL-SDR Sub-GHz RX (Read / Config / List) ---------- */
+typedef enum {
+    SubghzModeRead = 0,
+    SubghzModeConfig = 1,
+    SubghzModeList = 2,
+} SubghzMode;
+
 typedef struct {
     int freq_idx;
+    int gain_idx;
+    int cfg_row;
+    int list_scroll;
+    SubghzMode mode;
     FuriMessageQueue* mq;
 } SubghzCtx;
 
 static const char* SUBGHZ_FREQS[4] = { "433.92", "315.00", "868.35", "915.00" };
+static const char* SUBGHZ_GAINS[5] = { "Auto", "20 dB", "30 dB", "40 dB", "49.6 dB" };
 
 static void subghz_draw_cb(Canvas* canvas, void* ctx) {
     SubghzCtx* s = (SubghzCtx*)ctx;
-    int rx = 0;
-    char model[32] = "";
-    subghz_sdr_get_status(&rx, model, sizeof(model));
-    char line[48];
-    snprintf(line, sizeof(line), "RX:%d %s", rx, model);
-
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 4, 12, "Read");
-    canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, 124, 12, AlignRight, AlignBottom, "AM650");
-    canvas_draw_line(canvas, 0, 15, 127, 15);
-    canvas_set_font(canvas, FontBigNumbers);
-    canvas_draw_str_aligned(canvas, 64, 37, AlignCenter, AlignBottom, SUBGHZ_FREQS[s->freq_idx]);
-    canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, 64, 48, AlignCenter, AlignBottom, line);
-    elements_button_left(canvas, "Back");
-    elements_button_right(canvas, "Freq");
+
+    if (s->mode == SubghzModeRead) {
+        int rx = 0;
+        char model[32] = "";
+        subghz_sdr_get_status(&rx, model, sizeof(model));
+        char line[48];
+        snprintf(line, sizeof(line), "RX:%d %s", rx, model);
+
+        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_str(canvas, 4, 12, "Read");
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(canvas, 124, 12, AlignRight, AlignBottom, "AM650");
+        canvas_draw_line(canvas, 0, 15, 127, 15);
+        canvas_set_font(canvas, FontBigNumbers);
+        canvas_draw_str_aligned(canvas, 64, 37, AlignCenter, AlignBottom, SUBGHZ_FREQS[s->freq_idx]);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(canvas, 64, 48, AlignCenter, AlignBottom, line);
+        elements_button_left(canvas, "Config");
+        elements_button_center(canvas, "Freq");
+        elements_button_right(canvas, "List");
+    } else if (s->mode == SubghzModeConfig) {
+        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_str(canvas, 4, 12, "Config (RTL-SDR)");
+        canvas_draw_line(canvas, 0, 15, 127, 15);
+        canvas_set_font(canvas, FontSecondary);
+        const char* labels[2] = { "Frequency:", "Gain:" };
+        const char* vals[2] = { SUBGHZ_FREQS[s->freq_idx], SUBGHZ_GAINS[s->gain_idx] };
+        for (int i = 0; i < 2; i++) {
+            int y = 20 + i * 16;
+            if (s->cfg_row == i) {
+                canvas_set_color(canvas, ColorBlack);
+                canvas_draw_box(canvas, 2, y - 1, 124, 13);
+                canvas_set_color(canvas, ColorWhite);
+            } else {
+                canvas_set_color(canvas, ColorBlack);
+            }
+            canvas_draw_str(canvas, 6, y + 9, labels[i]);
+            canvas_draw_str_aligned(canvas, 122, y + 9, AlignRight, AlignBottom, vals[i]);
+        }
+        canvas_set_color(canvas, ColorBlack);
+        elements_button_left(canvas, "Back");
+        elements_button_right(canvas, "Change");
+    } else {
+        char items[16][40];
+        int n = subghz_sdr_get_history(items, 16);
+        char hdr[32];
+        snprintf(hdr, sizeof(hdr), "List (%d)", n);
+        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_str(canvas, 4, 12, hdr);
+        canvas_draw_line(canvas, 0, 15, 127, 15);
+        canvas_set_font(canvas, FontSecondary);
+        if (n == 0) {
+            canvas_draw_str_aligned(canvas, 64, 34, AlignCenter, AlignBottom, "No signals yet");
+            canvas_draw_str_aligned(canvas, 64, 45, AlignCenter, AlignBottom, SUBGHZ_FREQS[s->freq_idx]);
+        } else {
+            int shown = 0;
+            for (int i = s->list_scroll; i < n && shown < 3; i++, shown++) {
+                canvas_draw_str(canvas, 4, 27 + shown * 11, items[i]);
+            }
+        }
+        elements_button_left(canvas, "Back");
+    }
 }
 
 static void subghz_input_cb(InputEvent* ev, void* ctx) {
@@ -181,7 +240,14 @@ static void subghz_input_cb(InputEvent* ev, void* ctx) {
 
 static int32_t subghz_rtl_app(void* p) {
     (void)p;
-    SubghzCtx s = { .freq_idx = 0, .mq = furi_message_queue_alloc(8, sizeof(InputEvent)) };
+    SubghzCtx s = {
+        .freq_idx = 0,
+        .gain_idx = subghz_sdr_get_gain(),
+        .cfg_row = 0,
+        .list_scroll = 0,
+        .mode = SubghzModeRead,
+        .mq = furi_message_queue_alloc(8, sizeof(InputEvent)),
+    };
     ViewPort* vp = view_port_alloc();
     view_port_draw_callback_set(vp, subghz_draw_cb, &s);
     view_port_input_callback_set(vp, subghz_input_cb, &s);
@@ -194,13 +260,33 @@ static int32_t subghz_rtl_app(void* p) {
         InputEvent ev;
         if (furi_message_queue_get(s.mq, &ev, 300) == FuriStatusOk) {
             if (ev.type == InputTypeShort) {
-                if (ev.key == InputKeyBack || ev.key == InputKeyLeft) running = false;
-                else if (ev.key == InputKeyRight || ev.key == InputKeyDown) {
-                    s.freq_idx = (s.freq_idx + 1) % 4;
-                    subghz_sdr_set_freq(s.freq_idx);
-                } else if (ev.key == InputKeyUp) {
-                    s.freq_idx = (s.freq_idx + 3) % 4;
-                    subghz_sdr_set_freq(s.freq_idx);
+                if (s.mode == SubghzModeRead) {
+                    if (ev.key == InputKeyBack) running = false;
+                    else if (ev.key == InputKeyLeft) s.mode = SubghzModeConfig;
+                    else if (ev.key == InputKeyRight) { s.mode = SubghzModeList; s.list_scroll = 0; }
+                    else if (ev.key == InputKeyOk || ev.key == InputKeyDown) {
+                        s.freq_idx = (s.freq_idx + 1) % 4;
+                        subghz_sdr_set_freq(s.freq_idx);
+                    } else if (ev.key == InputKeyUp) {
+                        s.freq_idx = (s.freq_idx + 3) % 4;
+                        subghz_sdr_set_freq(s.freq_idx);
+                    }
+                } else if (s.mode == SubghzModeConfig) {
+                    if (ev.key == InputKeyBack || ev.key == InputKeyLeft) s.mode = SubghzModeRead;
+                    else if (ev.key == InputKeyUp || ev.key == InputKeyDown) s.cfg_row = 1 - s.cfg_row;
+                    else if (ev.key == InputKeyRight || ev.key == InputKeyOk) {
+                        if (s.cfg_row == 0) {
+                            s.freq_idx = (s.freq_idx + 1) % 4;
+                            subghz_sdr_set_freq(s.freq_idx);
+                        } else {
+                            s.gain_idx = (s.gain_idx + 1) % 5;
+                            subghz_sdr_set_gain(s.gain_idx);
+                        }
+                    }
+                } else {
+                    if (ev.key == InputKeyBack || ev.key == InputKeyLeft) s.mode = SubghzModeRead;
+                    else if (ev.key == InputKeyDown) s.list_scroll++;
+                    else if (ev.key == InputKeyUp && s.list_scroll > 0) s.list_scroll--;
                 }
             }
         }

@@ -13,10 +13,24 @@ static volatile int g_running = 0;
 static volatile int g_stop = 0;
 static pid_t g_child_pid = -1;
 static int g_freq_idx = 0;
+static int g_gain_idx = 0; /* 0=Auto, 1=20, 2=30, 3=40, 4=49.6 */
 static int g_rx_count = 0;
 static char g_last_model[32] = "Listening...";
 static char g_last_info[32] = "";
 static pthread_t g_thread;
+
+static const char* GAIN_ARGS[5] = { "0", "20", "30", "40", "49.6" };
+
+#define MAX_HISTORY 16
+static char g_history[MAX_HISTORY][40];
+static int g_hist_count = 0;
+static int g_hist_head = 0;
+
+static void push_history(const char* entry) {
+    snprintf(g_history[g_hist_head], sizeof(g_history[0]), "%.39s", entry);
+    g_hist_head = (g_hist_head + 1) % MAX_HISTORY;
+    if (g_hist_count < MAX_HISTORY) g_hist_count++;
+}
 
 static const unsigned long FREQ_HZ[4] = {
     433920000UL,
@@ -50,6 +64,7 @@ static void* sdr_worker(void* arg) {
     while (!g_stop) {
         pthread_mutex_lock(&g_lock);
         int idx = g_freq_idx;
+        int gidx = g_gain_idx;
         pthread_mutex_unlock(&g_lock);
 
         char freq_str[32];
@@ -64,7 +79,11 @@ static void* sdr_worker(void* arg) {
             dup2(pipefd[1], STDOUT_FILENO);
             dup2(pipefd[1], STDERR_FILENO);
             close(pipefd[1]);
-            execlp("rtl_433", "rtl_433", "-f", freq_str, "-F", "json", "-M", "level", NULL);
+            if (gidx > 0 && gidx < 5) {
+                execlp("rtl_433", "rtl_433", "-f", freq_str, "-g", GAIN_ARGS[gidx], "-F", "json", "-M", "level", NULL);
+            } else {
+                execlp("rtl_433", "rtl_433", "-f", freq_str, "-F", "json", "-M", "level", NULL);
+            }
             _exit(127);
         } else if (pid > 0) {
             close(pipefd[1]);
@@ -84,12 +103,16 @@ static void* sdr_worker(void* arg) {
                         g_rx_count++;
                         snprintf(g_last_model, sizeof(g_last_model), "%.24s", model);
                         snprintf(g_last_info, sizeof(g_last_info), "RX #%d", g_rx_count);
+                        char hline[40];
+                        snprintf(hline, sizeof(hline), "#%d %.22s", g_rx_count, model);
+                        push_history(hline);
                         pthread_mutex_unlock(&g_lock);
                     }
                     pthread_mutex_lock(&g_lock);
                     int cur_idx = g_freq_idx;
+                    int cur_gidx = g_gain_idx;
                     pthread_mutex_unlock(&g_lock);
-                    if (cur_idx != idx) break;
+                    if (cur_idx != idx || cur_gidx != gidx) break;
                 }
                 fclose(fp);
             } else {
@@ -147,6 +170,34 @@ void subghz_sdr_stop(void) {
     pthread_mutex_unlock(&g_lock);
     if (pid > 0) kill(pid, SIGTERM);
     pthread_join(g_thread, NULL);
+}
+
+void subghz_sdr_set_gain(int gain_idx) {
+    pthread_mutex_lock(&g_lock);
+    int ng = (gain_idx % 5 + 5) % 5;
+    if (ng != g_gain_idx) {
+        g_gain_idx = ng;
+        if (g_child_pid > 0) kill(g_child_pid, SIGTERM);
+    }
+    pthread_mutex_unlock(&g_lock);
+}
+
+int subghz_sdr_get_gain(void) {
+    pthread_mutex_lock(&g_lock);
+    int g = g_gain_idx;
+    pthread_mutex_unlock(&g_lock);
+    return g;
+}
+
+int subghz_sdr_get_history(char out[][40], int max_items) {
+    pthread_mutex_lock(&g_lock);
+    int n = g_hist_count < max_items ? g_hist_count : max_items;
+    for (int i = 0; i < n; i++) {
+        int idx = (g_hist_head - 1 - i + MAX_HISTORY) % MAX_HISTORY;
+        snprintf(out[i], 40, "%s", g_history[idx]);
+    }
+    pthread_mutex_unlock(&g_lock);
+    return n;
 }
 
 void subghz_sdr_get_status(int* rx_count, char* model_out, size_t model_sz) {

@@ -4,6 +4,14 @@
 set -euo pipefail
 
 REF="${1:-dev}"
+if [ "$REF" = "-h" ] || [ "$REF" = "--help" ]; then
+    echo "Usage: $0 [git-tag-or-branch]"
+    exit 0
+fi
+if ! [[ "$REF" =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*$ ]]; then
+    echo "[UPDATE] Error: invalid git ref '$REF'"
+    exit 2
+fi
 HOME_DIR="$HOME"
 FW_DIR="$HOME_DIR/flipperpi/firmware"
 PORT_DIR="$HOME_DIR/flipperpi/port"
