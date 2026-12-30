@@ -57,6 +57,21 @@ def main():
     last_scan = 0.0
 
     while True:
+        # Drain incoming framebuffer pushes so ipc_bridge never drops our socket
+        try:
+            while True:
+                chunk = sock.recv(8192)
+                if not chunk:
+                    raise OSError("IPC EOF")
+        except BlockingIOError:
+            pass
+        except OSError:
+            try:
+                sock.close()
+            except OSError:
+                pass
+            sock = connect_ipc()
+
         now = time.monotonic()
         if now - last_scan >= 2.0:
             last_scan = now
