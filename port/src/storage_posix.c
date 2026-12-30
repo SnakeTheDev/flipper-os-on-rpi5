@@ -71,6 +71,20 @@ void storage_file_free(File* file) {
     free(file);
 }
 
+bool storage_file_truncate(File* file) {
+    if (!file || !file->fp) return false;
+    fflush(file->fp);
+    long pos = ftell(file->fp);
+    if (pos < 0) return false;
+    if (ftruncate(fileno(file->fp), (off_t)pos) != 0) {
+        file->internal_error = errno;
+        file->error = FSE_INTERNAL;
+        return false;
+    }
+    file->error = FSE_OK;
+    return true;
+}
+
 bool storage_file_open(File* file, const char* path, FS_AccessMode access_mode, FS_OpenMode open_mode) {
     if (!file) return false;
     char host[PATH_MAX];

@@ -124,7 +124,6 @@ FS_Error storage_sd_unmount(Storage* storage) { (void)storage; return FSE_NOT_RE
 bool storage_simply_remove_recursive(Storage* storage, const char* path) {
     return storage_common_remove(storage, path) == FSE_OK;
 }
-bool storage_file_truncate(File* file) { (void)file; return true; }
 void storage_get_next_filename(Storage* storage, const char* dirname, const char* filename, const char* fileextension, FuriString* nextfilename, uint8_t max_len) {
     (void)storage; (void)dirname; (void)fileextension; (void)max_len;
     if (nextfilename && filename) furi_string_set_str(nextfilename, filename);
