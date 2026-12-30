@@ -20,13 +20,14 @@ All Raspberry Pi 5 specific code lives **completely outside** `~/flipperpi/firmw
 | `port/src/fb_linux.c` | Direct `/dev/fb0` (1920×1080 RGB565) renderer with true Flipper LCD polarity (black pixels on `#FF8200` orange backlight) |
 | `port/src/ipc_bridge.c` | Non-blocking multi-client Unix socket `/tmp/flipperpi.sock` (up to 16 simultaneous clients) |
 | `port/src/storage_posix.c` | POSIX implementation of Flipper `storage_*` API mapped to `sd_root` & `int_root` with path-traversal protection |
-| `port/src/subghz_sdr.c` | Live **RTL-SDR Blog V4** (`rtl_433`) receive-only Sub-GHz backend logging JSONL to `/ext/subghz/rtl_433.jsonl` |
+| `port/src/subghz_sdr.c` | Live **RTL-SDR Blog V4** (`rtl_433`) receive-only Sub-GHz backend with gain control, signal history, and JSONL logging to `/ext/subghz/rtl_433.jsonl` |
 | `port/src/bt_pair_app.c` | **`Settings → Bluetooth`** scanner/pairing app (filters unnamed MAC-only entries, refcounted async threads, works with Bluetooth keyboards) |
-| `port/src/flipper_os_glue.c` | App registry (`FLIPPER_APPS[]`, `FLIPPER_SETTINGS_APPS[]`), `-Wl,--wrap=malloc` zero-init matching Flipper `memmgr`, single-app launch guard, `Apps` `/ext` file browser, `u8g2_Setup_st756x_flipper` hook |
-| `port/src/main_real_os.c` | Boots real unmodified `dolphin_srv`, `dialogs_srv`, `gui_srv`, `loader_menu`, forwards IPC `InputEvent`s to `RECORD_INPUT_EVENTS` (suppressing trailing `Short`/`Release` when `Press` closed an app) |
+| `port/src/flipper_os_glue.c` | App registry (`FLIPPER_APPS[]`, `FLIPPER_SETTINGS_APPS[]`: Bluetooth, Clock & Alarm, LCD and Notifications, Power, About), `-Wl,--wrap=malloc` zero-init matching Flipper `memmgr`, single-app launch guard, `Apps` `/ext` file browser, Sub-GHz Read/Config/List views, real Linux `power_get_info` (reads Pi 5 CPU temp), `u8g2_Setup_st756x_flipper` hook |
+| `port/src/main_real_os.c` | Boots real unmodified `dolphin_srv`, `dialogs_srv`, `gui_srv`, `loader_menu`, forwards complete complementary `Press → Short → Release` `InputEvent` triplets to `RECORD_INPUT_EVENTS` |
 | `port/build_real_os.sh` | Repeatable atomic build script (links with `-Wl,--wrap=malloc`, outputs `build/flipperpi_real_os.new` then replaces binary on success) |
+| `flipperpi/update_firmware.sh` | Safe source-based firmware updater with ref validation, `assets_icons` regen, atomic rebuild, and automatic rollback on failure |
 | `flipperpi/ble_server.py` | BlueZ D-Bus GATT server (`Flipper Pi0`, `DisplayYesNo` agent, requires `DeviceID = false` in `/etc/bluetooth/main.conf`) |
-| `flipperpi/ble_bridge.py` | Flipper Protobuf RPC bridge (real POSIX storage, Remote Control screen streaming, `system_update_request` handler) |
+| `flipperpi/ble_bridge.py` | Flipper Protobuf RPC bridge (real POSIX storage, Remote Control screen streaming, `system_protobuf_version_request`, `system_update_request`, `system_reboot_request`) |
 | `flipperpi/kbd_input.py` | Multi-device hot-plug `evdev` USB/Bluetooth keyboard daemon (skips `vc4-hdmi*`) |
 | `flipperpi/web_remote.py` | Live web remote viewer on port `8080` |
 

@@ -70,6 +70,56 @@ uint32_t furi_event_loop_timer_get_remaining_time(const FuriEventLoopTimer* inst
     return (t->expiry > now) ? (t->expiry - now) : 0;
 }
 
+void furi_event_loop_timer_stop(FuriEventLoopTimer* instance) {
+    PosixLoopTimer* t = (PosixLoopTimer*)instance;
+    if (!t) return;
+    t->active = false;
+}
+
+/* ---------- Notification & Power glue for real stock Settings apps ---------- */
+#include <notification/notification_messages.h>
+#include <power/power_service/power.h>
+const NotificationMessage message_note_c5 = {
+    .type = NotificationMessageTypeSoundOn,
+    .data.sound.frequency = 523.25f,
+    .data.sound.volume = 0.0f,
+};
+
+void power_get_info(Power* power, PowerInfo* info) {
+    (void)power;
+    if (!info) return;
+    memset(info, 0, sizeof(*info));
+    info->charge = 100;
+    info->health = 100;
+    info->capacity_remaining = 8000;
+    info->capacity_full = 8000;
+    info->voltage_vbus = 5.10f;
+    info->voltage_battery_charge_limit = 4.20f;
+    info->voltage_gauge = 4.20f;
+    info->current_gauge = 0.0f;
+    info->temperature_gauge = 45.0f;
+    FILE* f = fopen("/sys/class/thermal/thermal_zone0/temp", "r");
+    if (f) {
+        int millic = 0;
+        if (fscanf(f, "%d", &millic) == 1) info->temperature_gauge = (float)millic / 1000.0f;
+        fclose(f);
+    }
+    info->is_charging = false;
+    info->is_shutdown_requested = false;
+}
+
+void power_off(Power* power) {
+    (void)power;
+    printf("[POWER] power_off requested (ignored on dev Pi — use sudo poweroff)\n");
+    fflush(stdout);
+}
+
+void power_reboot(Power* power, PowerBootMode mode) {
+    (void)power;
+    printf("[POWER] power_reboot requested mode=%d\n", (int)mode);
+    fflush(stdout);
+}
+
 uint32_t furi_timer_is_running(FuriTimer* instance) {
     (void)instance;
     return 0;
@@ -384,6 +434,9 @@ static int32_t apps_browser_app(void* p) {
 extern int32_t about_settings_app(void* p);
 extern int32_t passport_app(void* p);
 extern int32_t bt_pair_settings_app(void* p);
+extern int32_t clock_settings(void* p);
+extern int32_t notification_settings_app(void* p);
+extern int32_t power_settings_app(void* p);
 
 const FlipperInternalApplication FLIPPER_APPS[] = {
     { subghz_rtl_app,   "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     FlipperInternalApplicationFlagDefault },
@@ -399,8 +452,11 @@ const FlipperInternalApplication FLIPPER_APPS[] = {
 const size_t FLIPPER_APPS_COUNT = sizeof(FLIPPER_APPS) / sizeof(FLIPPER_APPS[0]);
 
 const FlipperInternalApplication FLIPPER_SETTINGS_APPS[] = {
-    { bt_pair_settings_app, "Bluetooth", "bt_pair", 4096, &I_Bluetooth_Idle_5x8, FlipperInternalApplicationFlagDefault },
-    { about_settings_app,   "About",     "about",   2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
+    { bt_pair_settings_app,      "Bluetooth",            "bt_pair",  4096, &I_Bluetooth_Idle_5x8, FlipperInternalApplicationFlagDefault },
+    { clock_settings,            "Clock & Alarm",        "clock",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
+    { notification_settings_app, "LCD and Notifications","notif",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
+    { power_settings_app,        "Power",                "power",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
+    { about_settings_app,        "About",                "about",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
 };
 const size_t FLIPPER_SETTINGS_APPS_COUNT = sizeof(FLIPPER_SETTINGS_APPS) / sizeof(FLIPPER_SETTINGS_APPS[0]);
 
@@ -482,7 +538,7 @@ bool loader_start_with_gui_error(void* loader, const char* name, const char* arg
 }
 
 void archive_favorites_handle_setting_pin_unpin(void* file_path) { (void)file_path; }
-void notification_message(void* app, const void* seq) { (void)app; (void)seq; }
-void notification_internal_message(void* app, const void* seq) { (void)app; (void)seq; }
-void notification_message_save_settings(void* app) { (void)app; }
+void notification_message(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
+void notification_internal_message(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
+void notification_message_save_settings(NotificationApp* app) { (void)app; }
 const char* storage_file_get_error_desc(File* file) { (void)file; return "OK"; }

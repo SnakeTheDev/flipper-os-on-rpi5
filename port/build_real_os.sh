@@ -76,12 +76,17 @@ gcc -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.new \
   obj_modules/submenu.o \
   obj_modules/empty_screen.o \
   obj_modules/dialog_ex.o \
+  obj_modules/variable_item_list.o \
+  obj_modules/popup.o \
+  obj_modules/widget.o \
   view_port.o \
   view_dispatcher.o \
   obj_services/loader_menu.o \
   obj_services/notification_messages.o \
   obj_apps/passport.o \
   obj_apps/about.o \
+  obj_apps/notification_settings_app.o \
+  obj_apps/settings_extra/*.o \
   -lpthread -lm -lrt
 
 mv -f build/flipperpi_real_os.new build/flipperpi_real_os
