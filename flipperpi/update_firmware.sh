@@ -18,9 +18,15 @@ PORT_DIR="$HOME_DIR/flipperpi/port"
 BIN="$PORT_DIR/build/flipperpi_real_os"
 BAK="$PORT_DIR/build/flipperpi_real_os.bak"
 LOG="$HOME_DIR/flipperpi/update.log"
+SCREEN="$HOME_DIR/flipperpi/show_update_screen.py"
+
+show_progress() {
+    [ -f "$SCREEN" ] && python3 "$SCREEN" "$1" "$2" "$3" || true
+}
 
 exec > >(tee -a "$LOG") 2>&1
 echo "=== [UPDATE] $(date -Is) target=$REF ==="
+show_progress "Updating Firmware" "Fetching $REF..." 10
 
 cd "$FW_DIR"
 PREV_SHA="$(git rev-parse HEAD)"
@@ -33,6 +39,7 @@ fi
 
 rollback() {
     echo "[UPDATE] FAILED — rolling back firmware to $PREV_SHA and restoring previous binary!"
+    show_progress "Update Failed" "Rolling back..." 0
     cd "$FW_DIR"
     git checkout -f "$PREV_SHA" || true
     git submodule update --init --depth 1 lib/mlib lib/heatshrink || true
@@ -56,14 +63,18 @@ fi
 git submodule update --init --depth 1 lib/mlib lib/heatshrink
 
 echo "[UPDATE] Re-generating Flipper assets_icons and Dolphin animations..."
+show_progress "Updating Firmware" "Building assets..." 40
 python3 scripts/assets.py icons assets/icons "$PORT_DIR/assets"
 python3 scripts/assets.py dolphin -s dolphin_internal assets/dolphin/internal "$PORT_DIR/assets"
 python3 scripts/assets.py dolphin -s dolphin_blocking assets/dolphin/blocking "$PORT_DIR/assets"
 
 echo "[UPDATE] Rebuilding flipperpi_real_os (all Pi additions in port/ preserved)..."
+show_progress "Updating Firmware" "Compiling OS..." 70
 bash "$PORT_DIR/build_real_os.sh"
 
 trap - ERR
+show_progress "Updating Firmware" "Restarting..." 100
+sleep 1
 echo "[UPDATE] Restarting flipperpi-os.service..."
 sudo systemctl restart flipperpi-os.service
 sleep 2
