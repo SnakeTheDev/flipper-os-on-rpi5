@@ -171,8 +171,10 @@ void power_off(Power* power) {
 
 void power_reboot(Power* power, PowerBootMode mode) {
     (void)power;
-    printf("[POWER] power_reboot requested mode=%d\n", (int)mode);
+    printf("[POWER] power_reboot requested mode=%d -> restarting flipperpi-os.service\n", (int)mode);
     fflush(stdout);
+    int rc = system("sudo systemctl restart flipperpi-os.service >/dev/null 2>&1 &");
+    (void)rc;
 }
 
 uint32_t furi_timer_is_running(FuriTimer* instance) {

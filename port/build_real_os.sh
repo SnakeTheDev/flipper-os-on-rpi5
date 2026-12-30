@@ -14,16 +14,77 @@ INC=(
   -I"$FW_DIR/lib/mlib" -I"$FW_DIR/lib/u8g2"
   -I"$FW_DIR/applications/services"
   -I"$FW_DIR/applications/main"
+  -I"$FW_DIR/applications/settings"
   -I"$FW_DIR/targets/furi_hal_include"
 )
 CFLAGS=(-std=gnu11 -O2 -g -Wno-incompatible-pointer-types -pthread
   -ffunction-sections -fdata-sections
   -include stdint.h -include stddef.h -include furi_config.h
+  -include furi_hal_random.h -include furi_hal_crypto.h
   -include furi/core/string.h -include furi/core/event_loop.h)
+
+compile_dir() {
+  local out="$1"; local extra_inc="$2"; shift 2
+  rm -rf "$out"
+  mkdir -p "$out"
+  for f in "$@"; do
+    [ -f "$f" ] || continue
+    local b; b=$(basename "$f" .c)
+    gcc "${CFLAGS[@]}" "${INC[@]}" ${extra_inc:+-I"$extra_inc"} -c "$f" -o "$out/${b}.o"
+  done
+}
 
 echo "[BUILD] Refreshing base CMake objects..."
 cmake -B build -G Ninja >/dev/null
 cmake --build build -j4 >/dev/null
+
+echo "[BUILD] Compiling unmodified Flipper stock services & apps from $FW_DIR..."
+compile_dir obj_modules/widget_elements "" "$FW_DIR"/applications/services/gui/modules/widget_elements/*.c
+compile_dir obj_services/desktop_srv "$FW_DIR/applications/services/desktop" \
+  "$FW_DIR"/applications/services/desktop/*.c \
+  "$FW_DIR"/applications/services/desktop/helpers/*.c \
+  "$FW_DIR"/applications/services/desktop/scenes/*.c \
+  "$FW_DIR"/applications/services/desktop/animations/*.c \
+  "$FW_DIR"/applications/services/desktop/animations/views/*.c
+gcc "${CFLAGS[@]}" "${INC[@]}" -c assets/assets_dolphin_internal.c -o obj_services/desktop_srv/assets_dolphin_internal.o
+gcc "${CFLAGS[@]}" "${INC[@]}" -c assets/assets_dolphin_blocking.c -o obj_services/desktop_srv/assets_dolphin_blocking.o
+compile_dir obj_services/desktop_extra "$FW_DIR/applications/services/desktop" \
+  "$FW_DIR/applications/services/desktop/views/desktop_view_debug.c" \
+  "$FW_DIR"/lib/flipper_format/*.c \
+  "$FW_DIR/lib/toolbox/stream/stream.c" \
+  "$FW_DIR/lib/toolbox/stream/file_stream.c" \
+  "$FW_DIR/lib/toolbox/hex.c" \
+  "$FW_DIR/lib/toolbox/strint.c"
+compile_dir obj_apps/archive "$FW_DIR/applications/main/archive" \
+  "$FW_DIR"/applications/main/archive/*.c \
+  "$FW_DIR"/applications/main/archive/helpers/*.c \
+  "$FW_DIR"/applications/main/archive/scenes/*.c \
+  "$FW_DIR"/applications/main/archive/views/*.c
+compile_dir obj_apps/desktop_settings "$FW_DIR/applications/settings/desktop_settings" \
+  "$FW_DIR"/applications/settings/desktop_settings/*.c \
+  "$FW_DIR"/applications/settings/desktop_settings/scenes/*.c \
+  "$FW_DIR"/applications/settings/desktop_settings/views/*.c
+compile_dir obj_apps/storage_settings "$FW_DIR/applications/settings/storage_settings" \
+  "$FW_DIR"/applications/settings/storage_settings/*.c \
+  "$FW_DIR"/applications/settings/storage_settings/scenes/*.c
+mkdir -p obj_apps/settings_extra
+gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/value_index.c" -o obj_apps/settings_extra/value_index.o
+gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/lib/toolbox/settings_helpers/submenu_based.c" -o obj_apps/settings_extra/submenu_based.o
+gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/services/locale/locale.c" -o obj_apps/settings_extra/locale.o
+for f in "$FW_DIR"/applications/settings/clock_settings/*.c \
+         "$FW_DIR"/applications/settings/clock_settings/scenes/*.c \
+         "$FW_DIR"/applications/settings/clock_settings/views/*.c; do
+  [ -f "$f" ] || continue
+  gcc "${CFLAGS[@]}" "${INC[@]}" -I"$FW_DIR/applications/settings/clock_settings" -c "$f" -o "obj_apps/settings_extra/clk_$(basename "$f" .c).o"
+done
+for f in "$FW_DIR"/applications/settings/power_settings_app/*.c \
+         "$FW_DIR"/applications/settings/power_settings_app/scenes/*.c \
+         "$FW_DIR"/applications/settings/power_settings_app/views/*.c; do
+  [ -f "$f" ] || continue
+  gcc "${CFLAGS[@]}" "${INC[@]}" -I"$FW_DIR/applications/settings/power_settings_app" -c "$f" -o "obj_apps/settings_extra/pwr_$(basename "$f" .c).o"
+done
+gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/settings/system/system_settings.c" -o obj_apps/system_settings.o
+gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/settings/notification_settings/notification_settings_app.c" -o obj_apps/notification_settings_app.o
 
 echo "[BUILD] Compiling FlipperPi port layer..."
 gcc "${CFLAGS[@]}" "${INC[@]}" -c src/main_real_os.c       -o obj_services/main_real_os.o
