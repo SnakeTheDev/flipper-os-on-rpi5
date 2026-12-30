@@ -110,9 +110,6 @@ bool furi_stream_set_trigger_level(FuriStreamBuffer* stream_buffer, size_t trigg
     (void)stream_buffer; (void)trigger_level;
     return true;
 }
-uint32_t furi_thread_flags_get(void) { return 0; }
-void furi_thread_set_callback(FuriThread* thread, FuriThreadCallback callback) { (void)thread; (void)callback; }
-int32_t furi_thread_get_return_code(FuriThread* thread) { (void)thread; return 0; }
 
 /* Infrared HAL no-ops (receive/transmit IR diode not populated on Pi 5) */
 bool furi_hal_infrared_is_busy(void) { return false; }

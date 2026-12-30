@@ -163,6 +163,41 @@ bool furi_thread_join(FuriThread* thread) {
     return true;
 }
 
+void furi_thread_set_callback(FuriThread* thread, FuriThreadCallback callback) {
+    if (thread) thread->callback = callback;
+}
+
+void furi_thread_set_context(FuriThread* thread, void* context) {
+    if (thread) thread->context = context;
+}
+
+void furi_thread_set_name(FuriThread* thread, const char* name) {
+    if (!thread) return;
+    free(thread->name);
+    thread->name = name ? strdup(name) : strdup("thread");
+}
+
+void furi_thread_set_priority(FuriThread* thread, FuriThreadPriority priority) {
+    (void)thread; (void)priority;
+}
+
+void furi_thread_set_stack_size(FuriThread* thread, size_t stack_size) {
+    (void)thread; (void)stack_size;
+}
+
+int32_t furi_thread_get_return_code(FuriThread* thread) {
+    return thread ? thread->ret : 0;
+}
+
+uint32_t furi_thread_flags_get(void) {
+    FuriThread* t = (FuriThread*)furi_thread_get_current_id();
+    if (!t) return 0;
+    pthread_mutex_lock(&t->flag_lock);
+    uint32_t ret = t->flags;
+    pthread_mutex_unlock(&t->flag_lock);
+    return ret;
+}
+
 FuriThreadId furi_thread_get_current_id(void) {
     pthread_once(&g_tls_once, tls_init);
     return (FuriThreadId)pthread_getspecific(g_tls_thread);

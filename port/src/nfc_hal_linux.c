@@ -91,9 +91,5 @@ int flipper_application_preload(void* app, const char* path) { (void)app; (void)
 int flipper_application_map_to_memory(void* app) { (void)app; return 1; }
 const void* flipper_application_plugin_get_descriptor(void* app) { (void)app; return NULL; }
 
-/* Thread / Timer configuration no-ops used by NFC worker */
-void furi_thread_set_context(FuriThread* thread, void* context) { (void)thread; (void)context; }
-void furi_thread_set_name(FuriThread* thread, const char* name) { (void)thread; (void)name; }
-void furi_thread_set_priority(FuriThread* thread, FuriThreadPriority priority) { (void)thread; (void)priority; }
-void furi_thread_set_stack_size(FuriThread* thread, size_t stack_size) { (void)thread; (void)stack_size; }
+/* Timer configuration no-op used by NFC worker */
 void furi_timer_set_thread_priority(FuriTimerThreadPriority priority) { (void)priority; }

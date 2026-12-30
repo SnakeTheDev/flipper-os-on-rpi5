@@ -67,6 +67,11 @@ show_progress "Updating Firmware" "Building assets..." 40
 python3 scripts/assets.py icons assets/icons "$PORT_DIR/assets"
 python3 scripts/assets.py dolphin -s dolphin_internal assets/dolphin/internal "$PORT_DIR/assets"
 python3 scripts/assets.py dolphin -s dolphin_blocking assets/dolphin/blocking "$PORT_DIR/assets"
+echo "[UPDATE] Syncing stock app SD resources to ~/flipperpi/sd_root (non-destructive)..."
+mkdir -p "$HOME_DIR/flipperpi/sd_root"
+for d in "$FW_DIR"/applications/main/*/resources/*; do
+    [ -d "$d" ] && cp -rn "$d" "$HOME_DIR/flipperpi/sd_root/" || true
+done
 
 echo "[UPDATE] Rebuilding flipperpi_real_os (all Pi additions in port/ preserved)..."
 show_progress "Updating Firmware" "Compiling OS..." 70
