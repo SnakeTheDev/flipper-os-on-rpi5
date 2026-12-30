@@ -1,6 +1,11 @@
 #include <furi.h>
 #include <furi/core/event_loop.h>
 #include <furi/core/pubsub.h>
+#include <gui/gui.h>
+#include <gui/view_port.h>
+#include <gui/elements.h>
+#include <input/input.h>
+#include <dialogs/dialogs.h>
 #include <storage/storage.h>
 #include <u8g2.h>
 #include <assets_icons.h>
@@ -8,6 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+
+extern void subghz_sdr_start(int freq_idx);
+extern void subghz_sdr_set_freq(int freq_idx);
+extern void subghz_sdr_stop(void);
+extern void subghz_sdr_get_status(int* rx_count, char* model_out, size_t model_sz);
 
 /* ---------- Missing EventLoop / Timer helpers ---------- */
 typedef struct {
@@ -131,13 +141,102 @@ uint8_t u8x8_hw_spi_stm32(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_
     return 1;
 }
 
-/* ---------- Real Flipper app registry pointing at compiled stock apps ---------- */
+/* ---------- Real Flipper ViewPort app for RTL-SDR Sub-GHz RX ---------- */
+typedef struct {
+    int freq_idx;
+    FuriMessageQueue* mq;
+} SubghzCtx;
+
+static const char* SUBGHZ_FREQS[4] = { "433.92", "315.00", "868.35", "915.00" };
+
+static void subghz_draw_cb(Canvas* canvas, void* ctx) {
+    SubghzCtx* s = (SubghzCtx*)ctx;
+    int rx = 0;
+    char model[32] = "";
+    subghz_sdr_get_status(&rx, model, sizeof(model));
+    char line[48];
+    snprintf(line, sizeof(line), "RX:%d %s", rx, model);
+
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 4, 12, "Read");
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 124, 12, AlignRight, AlignBottom, "AM650");
+    canvas_draw_line(canvas, 0, 15, 127, 15);
+    canvas_set_font(canvas, FontBigNumbers);
+    canvas_draw_str_aligned(canvas, 64, 37, AlignCenter, AlignBottom, SUBGHZ_FREQS[s->freq_idx]);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 64, 48, AlignCenter, AlignBottom, line);
+    elements_button_left(canvas, "Back");
+    elements_button_right(canvas, "Freq");
+}
+
+static void subghz_input_cb(InputEvent* ev, void* ctx) {
+    SubghzCtx* s = (SubghzCtx*)ctx;
+    if (s && s->mq) furi_message_queue_put(s->mq, ev, 0);
+}
+
+static int32_t subghz_rtl_app(void* p) {
+    (void)p;
+    SubghzCtx s = { .freq_idx = 0, .mq = furi_message_queue_alloc(8, sizeof(InputEvent)) };
+    ViewPort* vp = view_port_alloc();
+    view_port_draw_callback_set(vp, subghz_draw_cb, &s);
+    view_port_input_callback_set(vp, subghz_input_cb, &s);
+    Gui* gui = furi_record_open(RECORD_GUI);
+    gui_add_view_port(gui, vp, GuiLayerFullscreen);
+    subghz_sdr_start(0);
+
+    bool running = true;
+    while (running) {
+        InputEvent ev;
+        if (furi_message_queue_get(s.mq, &ev, 300) == FuriStatusOk) {
+            if (ev.type == InputTypePress) {
+                if (ev.key == InputKeyBack || ev.key == InputKeyLeft) running = false;
+                else if (ev.key == InputKeyRight || ev.key == InputKeyDown) {
+                    s.freq_idx = (s.freq_idx + 1) % 4;
+                    subghz_sdr_set_freq(s.freq_idx);
+                } else if (ev.key == InputKeyUp) {
+                    s.freq_idx = (s.freq_idx + 3) % 4;
+                    subghz_sdr_set_freq(s.freq_idx);
+                }
+            }
+        }
+        view_port_update(vp);
+    }
+
+    subghz_sdr_stop();
+    gui_remove_view_port(gui, vp);
+    view_port_free(vp);
+    furi_record_close(RECORD_GUI);
+    furi_message_queue_free(s.mq);
+    return 0;
+}
+
+/* ---------- Hardware module status dialog (uses real Flipper dialogs_srv) ---------- */
+static int32_t show_hw_dialog(const char* header, const char* text) {
+    DialogsApp* dialogs = furi_record_open(RECORD_DIALOGS);
+    DialogMessage* msg = dialog_message_alloc();
+    dialog_message_set_header(msg, header, 64, 8, AlignCenter, AlignTop);
+    dialog_message_set_text(msg, text, 64, 32, AlignCenter, AlignCenter);
+    dialog_message_set_buttons(msg, "Back", NULL, NULL);
+    dialog_message_show(dialogs, msg);
+    dialog_message_free(msg);
+    furi_record_close(RECORD_DIALOGS);
+    return 0;
+}
+
+static int32_t lfrfid_stub_app(void* p) { (void)p; return show_hw_dialog("125 kHz RFID", "Connect 125kHz\nRFID coil module"); }
+static int32_t nfc_stub_app(void* p)    { (void)p; return show_hw_dialog("NFC", "Connect PN532 or\nST25R3916 (SPI)"); }
+static int32_t ir_stub_app(void* p)     { (void)p; return show_hw_dialog("Infrared", "Connect IR LED /\nRX to RP1 GPIO"); }
+static int32_t gpio_stub_app(void* p)   { (void)p; return show_hw_dialog("GPIO", "Pi 5 RP1 40-pin\nheader active"); }
+static int32_t ibutton_stub_app(void* p){ (void)p; return show_hw_dialog("iButton", "Connect 1-Wire\nprobe to GPIO"); }
+static int32_t badusb_stub_app(void* p) { (void)p; return show_hw_dialog("Bad USB", "Enable dwc2 USB\ngadget overlay"); }
+static int32_t u2f_stub_app(void* p)    { (void)p; return show_hw_dialog("U2F", "Enable dwc2 USB\nHID gadget"); }
+
+/* ---------- Real Flipper main menu registry (full stock order!) ---------- */
 extern int32_t about_settings_app(void* p);
 extern int32_t passport_app(void* p);
-extern int32_t desktop_settings_app(void* p);
-extern int32_t clock_settings_app(void* p);
-extern int32_t power_settings_app(void* p);
-extern int32_t notification_settings_app(void* p);
 
 typedef struct {
     const int32_t (*app)(void*);
@@ -149,12 +248,20 @@ typedef struct {
 } FlipperAppEntry;
 
 const FlipperAppEntry FLIPPER_APPS[] = {
-    { passport_app, "Passport", "passport", 2048, &I_sub1_10px, 0 },
+    { subghz_rtl_app,   "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     0 },
+    { lfrfid_stub_app,  "125 kHz RFID", "lfrfid",   2048, &I_125_10px,      0 },
+    { nfc_stub_app,     "NFC",          "nfc",      2048, &I_Nfc_10px,      0 },
+    { ir_stub_app,      "Infrared",     "infrared", 2048, &I_ir_10px,       0 },
+    { gpio_stub_app,    "GPIO",         "gpio",     2048, &I_settings_10px, 0 },
+    { ibutton_stub_app, "iButton",      "ibutton",  2048, &I_ibutt_10px,    0 },
+    { badusb_stub_app,  "Bad USB",      "badusb",   2048, &I_badusb_10px,   0 },
+    { u2f_stub_app,     "U2F",          "u2f",      2048, &I_file_10px,     0 },
+    { passport_app,     "Passport",     "passport", 2048, &I_settings_10px, 0 },
 };
 const size_t FLIPPER_APPS_COUNT = sizeof(FLIPPER_APPS) / sizeof(FLIPPER_APPS[0]);
 
 const FlipperAppEntry FLIPPER_SETTINGS_APPS[] = {
-    { about_settings_app,        "About",        "about",        2048, &I_settings_10px, 0 },
+    { about_settings_app, "About", "about", 2048, &I_settings_10px, 0 },
 };
 const size_t FLIPPER_SETTINGS_APPS_COUNT = sizeof(FLIPPER_SETTINGS_APPS) / sizeof(FLIPPER_SETTINGS_APPS[0]);
 
@@ -164,7 +271,7 @@ const size_t FLIPPER_EXTERNAL_APPS_COUNT = 0;
 static int32_t app_runner_cb(void* ctx) {
     const FlipperAppEntry* entry = (const FlipperAppEntry*)ctx;
     if (entry && entry->app) {
-        printf("[LOADER] Running real Flipper app: %s\n", entry->name);
+        printf("[LOADER] Running Flipper app: %s\n", entry->name);
         return entry->app(NULL);
     }
     return 0;
@@ -191,7 +298,6 @@ bool loader_start_with_gui_error(void* loader, const char* name, const char* arg
     return false;
 }
 
-/* ---------- Real Flipper archive_app stub only for missing external .fap loader ---------- */
 void archive_favorites_handle_setting_pin_unpin(void* file_path) { (void)file_path; }
 void notification_message(void* app, const void* seq) { (void)app; (void)seq; }
 void notification_internal_message(void* app, const void* seq) { (void)app; (void)seq; }
