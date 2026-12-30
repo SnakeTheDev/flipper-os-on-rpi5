@@ -513,6 +513,7 @@ extern int32_t power_settings_app(void* p);
 extern int32_t storage_settings_app(void* p);
 extern int32_t system_settings_app(void* p);
 extern int32_t desktop_settings_app(void* p);
+extern int32_t expansion_settings_app(void* p);
 
 const FlipperInternalApplication FLIPPER_APPS[] = {
     { subghz_rtl_app,   "Sub-GHz",      "subghz",   4096, &I_sub1_10px,     FlipperInternalApplicationFlagDefault },
@@ -536,6 +537,7 @@ const FlipperInternalApplication FLIPPER_SETTINGS_APPS[] = {
     { storage_settings_app,      "Storage",              "storage",  2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { power_settings_app,        "Power",                "power",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { system_settings_app,       "System",               "system",   2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
+    { expansion_settings_app,    "Expansion Modules",    "expansion",2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
     { about_settings_app,        "About",                "about",    2048, &I_settings_10px,      FlipperInternalApplicationFlagDefault },
 };
 const size_t FLIPPER_SETTINGS_APPS_COUNT = sizeof(FLIPPER_SETTINGS_APPS) / sizeof(FLIPPER_SETTINGS_APPS[0]);
@@ -617,6 +619,13 @@ bool loader_start_with_gui_error(void* loader, const char* name, const char* arg
     return false;
 }
 
+#include <expansion/expansion_settings.h>
+void expansion_settings_load(ExpansionSettings* settings) {
+    if (settings) settings->uart_index = 2; /* None */
+}
+void expansion_settings_save(const ExpansionSettings* settings) { (void)settings; }
+void expansion_set_listen_serial(void* expansion, int serial_id) { (void)expansion; (void)serial_id; }
+void expansion_disable(void* expansion) { (void)expansion; }
 void notification_message(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
 void notification_internal_message(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }
 void notification_message_block(NotificationApp* app, const NotificationSequence* sequence) { (void)app; (void)sequence; }

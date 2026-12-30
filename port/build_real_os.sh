@@ -85,6 +85,7 @@ for f in "$FW_DIR"/applications/settings/power_settings_app/*.c \
 done
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/settings/system/system_settings.c" -o obj_apps/system_settings.o
 gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/settings/notification_settings/notification_settings_app.c" -o obj_apps/notification_settings_app.o
+gcc "${CFLAGS[@]}" "${INC[@]}" -c "$FW_DIR/applications/settings/expansion_settings_app/expansion_settings_app.c" -o obj_apps/expansion_settings_app.o
 
 echo "[BUILD] Compiling FlipperPi port layer..."
 gcc "${CFLAGS[@]}" "${INC[@]}" -c src/main_real_os.c       -o obj_services/main_real_os.o
@@ -154,6 +155,7 @@ gcc -g -Wl,--gc-sections -Wl,--wrap=malloc -o build/flipperpi_real_os.new \
   obj_apps/settings_extra/*.o \
   obj_apps/storage_settings/*.o \
   obj_apps/system_settings.o \
+  obj_apps/expansion_settings_app.o \
   obj_apps/desktop_settings/*.o \
   obj_apps/archive/*.o \
   obj_services/desktop_srv/*.o \

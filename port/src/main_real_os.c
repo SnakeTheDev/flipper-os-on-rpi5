@@ -111,10 +111,12 @@ int main(void) {
     static uint8_t notif_dummy[16];
     static uint8_t loader_dummy[16];
     static uint8_t power_dummy[16];
+    static uint8_t expansion_dummy[16];
     furi_record_create(RECORD_STORAGE, storage_dummy);
     furi_record_create(RECORD_NOTIFICATION, notif_dummy);
     furi_record_create(RECORD_LOADER, loader_dummy);
     furi_record_create("power", power_dummy);
+    furi_record_create("expansion", expansion_dummy);
 
     /* Start REAL unmodified Flipper dolphin_srv + dialogs_srv + gui_srv + desktop_srv */
     FuriThread* dolphin_thread = furi_thread_alloc_ex("DolphinSrv", 4096, dolphin_srv, NULL);
