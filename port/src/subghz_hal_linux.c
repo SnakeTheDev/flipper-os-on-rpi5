@@ -189,7 +189,7 @@ void cc1101_write_reg(const void* h, uint8_t reg, uint8_t data) { (void)h; (void
 void cc1101_switch_to_idle(const void* h) { (void)h; }
 uint32_t cc1101_set_frequency(const void* h, uint32_t value) { (void)h; g_subghz_freq = value; return value; }
 void cc1101_calibrate(const void* h) { (void)h; }
-void cc1101_wait_status_state(const void* h, uint8_t state, uint32_t timeout_us) { (void)h; (void)state; (void)timeout_us; }
+bool cc1101_wait_status_state(const void* h, uint8_t state, uint32_t timeout_us) { (void)h; (void)state; (void)timeout_us; return true; }
 void cc1101_switch_to_rx(const void* h) { (void)h; }
 
 /* Sub-GHz device registry shim (returns built-in cc1101_int device) */
