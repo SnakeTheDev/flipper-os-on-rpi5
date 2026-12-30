@@ -148,9 +148,24 @@ void power_get_info(Power* power, PowerInfo* info) {
     info->health = 100;
     info->capacity_remaining = 8000;
     info->capacity_full = 8000;
-    info->voltage_vbus = 5.10f;
-    info->voltage_battery_charge_limit = 4.20f;
-    info->voltage_gauge = 4.20f;
+    info->voltage_vbus = 5.00f;
+    info->voltage_battery_charge_limit = 5.00f;
+    info->voltage_gauge = 5.00f;
+    FILE* vf = popen("vcgencmd pmic_read_adc EXT5V_V 2>/dev/null", "r");
+    if (vf) {
+        char vline[128];
+        if (fgets(vline, sizeof(vline), vf)) {
+            char* eq = strchr(vline, '=');
+            if (eq) {
+                float v = 0.0f;
+                if (sscanf(eq + 1, "%f", &v) == 1 && v > 1.0f && v < 10.0f) {
+                    info->voltage_vbus = v;
+                    info->voltage_gauge = v;
+                }
+            }
+        }
+        pclose(vf);
+    }
     info->current_gauge = 0.0f;
     info->temperature_gauge = 45.0f;
     FILE* f = fopen("/sys/class/thermal/thermal_zone0/temp", "r");
