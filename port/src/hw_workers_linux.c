@@ -152,7 +152,8 @@ bool furi_hal_hid_u2f_is_connected(void) { return false; }
 void bt_disconnect(void* bt) { (void)bt; }
 void bt_keys_storage_set_storage_path(void* bt, const char* path) { (void)bt; (void)path; }
 void bt_keys_storage_set_default_path(void* bt) { (void)bt; }
-void* bt_profile_start(void* bt, const void* profile, void* params) { (void)bt; (void)profile; (void)params; return NULL; }
+static uint8_t g_bt_profile_dummy[16];
+void* bt_profile_start(void* bt, const void* profile, void* params) { (void)bt; (void)profile; (void)params; return g_bt_profile_dummy; }
 bool bt_profile_restore_default(void* bt) { (void)bt; return true; }
 void bt_set_status_changed_callback(void* bt, void* cb, void* ctx) { (void)bt; (void)cb; (void)ctx; }
 void bt_forget_bonded_devices(void* bt) { (void)bt; }

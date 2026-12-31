@@ -158,7 +158,7 @@ void subghz_keystore_free(SubGhzKeystore* instance) {
 }
 bool subghz_keystore_load(SubGhzKeystore* instance, const char* filename) {
     (void)instance; (void)filename;
-    return false;
+    return true;
 }
 bool subghz_keystore_save(SubGhzKeystore* instance, const char* filename, uint8_t* iv) {
     (void)instance; (void)filename; (void)iv;
