@@ -459,7 +459,22 @@ class NativeOSBridge:
             resp.empty.SetInParent()
 
         elif which == "system_play_audiovisual_alert_request":
-            print("[RPC] Audiovisual alert (Find My Flipper)")
+            print("[RPC] Audiovisual alert (Find My Flipper) -> flashing screen")
+            def _flash_alert():
+                screen_script = os.path.join(os.path.dirname(__file__), "show_update_screen.py")
+                if not os.path.isfile(screen_script):
+                    return
+                try:
+                    for i in range(6):
+                        pct = 100 if (i % 2 == 0) else 0
+                        subprocess.run(
+                            ["python3", screen_script, "FIND MY FLIPPER", "Alert Active!", str(pct)],
+                            check=False, timeout=3,
+                        )
+                        time.sleep(0.45)
+                finally:
+                    subprocess.run(["python3", screen_script, "clear"], check=False, timeout=3)
+            threading.Thread(target=_flash_alert, daemon=True).start()
             resp.empty.SetInParent()
 
         elif which == "gui_start_screen_stream_request":
