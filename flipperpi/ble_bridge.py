@@ -333,7 +333,70 @@ class NativeOSBridge:
 
         elif which == "property_get_request":
             props = load_device_props()
-            key = req.property_get_request.key
+            key = (req.property_get_request.key or "").strip()
+            print(f"[RPC] property_get key={key!r}")
+
+            def _send_group(entries):
+                for i, (gk, gv) in enumerate(entries):
+                    r = flipper_pb2.Main()
+                    r.command_id = req.command_id
+                    r.command_status = flipper_pb2.OK
+                    r.has_next = i < len(entries) - 1
+                    r.property_get_response.key = gk
+                    r.property_get_response.value = gv
+                    self.send_fn(frame_pb(r))
+
+            if key == "devinfo":
+                devinfo_items = [
+                    ("hardware.name", props["hardware_name"]),
+                    ("hardware.model", props["hardware_model"]),
+                    ("hardware.region.builtin", props["hardware_region"]),
+                    ("hardware.region.provisioned", props["hardware_region_provisioned"]),
+                    ("hardware.ver", props["hardware_ver"]),
+                    ("hardware.otp.ver", props["hardware_otp_ver"]),
+                    ("hardware.uid", props["hardware_uid"]),
+                    ("hardware.color", props["hardware_color"]),
+                    ("firmware.commit.hash", props["firmware_commit"]),
+                    ("firmware.branch.name", props["firmware_branch"]),
+                    ("firmware.build.date", props["firmware_build_date"]),
+                    ("firmware.target", props["firmware_target"]),
+                    ("firmware.origin.fork", props["firmware_origin_fork"]),
+                    ("firmware.origin.git", props["firmware_origin_git"]),
+                    ("firmware.api.major", props["firmware_api_major"]),
+                    ("firmware.api.minor", props["firmware_api_minor"]),
+                    ("protobuf.version.major", props["protobuf_version_major"]),
+                    ("protobuf.version.minor", props["protobuf_version_minor"]),
+                    ("format.major", props["format_major"]),
+                    ("format.minor", props["format_minor"]),
+                    ("radio.stack.major", "1"),
+                    ("radio.stack.minor", "20"),
+                    ("radio.stack.type", "3"),
+                    ("radio.stack.sub", "0"),
+                ]
+                _send_group(devinfo_items)
+                return
+
+            if key == "pwrinfo":
+                temp_c = "45"
+                try:
+                    with open("/sys/class/thermal/thermal_zone0/temp", "r") as tf:
+                        temp_c = str(int(tf.read().strip()) // 1000)
+                except Exception:
+                    pass
+                pwrinfo_items = [
+                    ("charge.level", "100"),
+                    ("charge.state", "charged"),
+                    ("battery.voltage", "5000"),
+                    ("battery.temp", temp_c),
+                    ("battery.health", "100"),
+                ]
+                _send_group(pwrinfo_items)
+                return
+
+            if key == "pwrdebug":
+                _send_group([("is_external_power", "1")])
+                return
+
             val = props.get(key)
             if val is None and key.startswith("devinfo."):
                 val = props.get(key[8:].replace(".", "_"))
