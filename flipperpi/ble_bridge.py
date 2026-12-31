@@ -6,6 +6,7 @@ button presses go directly to the C OS FuriMessageQueue, and storage RPC command
 operate on real POSIX directories (~/flipperpi/sd_root and ~/flipperpi/int_root).
 """
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -28,25 +29,104 @@ UPDATE_SCRIPT = os.path.join(os.path.expanduser("~"), "flipperpi", "update_firmw
 
 
 def parse_update_ref(manifest_host_path: str) -> str:
-    """Extract a safe git tag/version from update.fuf or its parent directory name."""
+    """Extract a safe git tag/version from update folder name or manifest metadata.
+
+    IMPORTANT: Never match `Version: 2` in update.fuf — that is the manifest
+    *format* version, not the Flipper Zero firmware version!
+    """
+    parent = os.path.basename(os.path.dirname(manifest_host_path))
+    # Official update folders look like: f7-update-1.5.1, f7-update-1.4.2-rc, f7-update-dev
+    for pat in (
+        r"update-([0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?)$",
+        r"([0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?)",
+    ):
+        m = re.search(pat, parent)
+        if m:
+            return m.group(1)
+
     try:
         with open(manifest_host_path, "r", encoding="utf-8", errors="ignore") as f:
             txt = f.read(4096)
         for pat in (
-            r"^\s*Version:\s*([A-Za-z0-9._-]+)",
-            r"^\s*Target:\s*f\d+.*?([0-9]+\.[0-9]+\.[0-9]+)",
-            r"([0-9]+\.[0-9]+\.[0-9]+(?:-rc)?)",
+            r"^\s*Info:\s*.*?\b([0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?)\b",
+            r"^\s*Target:\s*f\d+.*?\b([0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?)\b",
+            r"\b([0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?)\b",
         ):
             m = re.search(pat, txt, re.MULTILINE)
             if m:
                 return m.group(1)
     except OSError:
         pass
-    parent = os.path.basename(os.path.dirname(manifest_host_path))
-    m = re.search(r"([0-9]+\.[0-9]+\.[0-9]+(?:-rc)?)", parent)
-    if m:
-        return m.group(1)
     return "dev"
+
+
+FW_INFO_PATH = os.path.join(os.path.expanduser("~"), "flipperpi", "int_root", ".fw_info.json")
+FW_REPO_DIR = os.path.join(os.path.expanduser("~"), "flipperpi", "firmware")
+
+
+def load_device_props() -> dict:
+    """Build DEVICE_PROPS dynamically from .fw_info.json and ~/flipperpi/firmware git metadata."""
+    fw_version = "0.2.0-native-aarch64"
+    fw_branch = "dev"
+    fw_commit = "local"
+    fw_build_date = datetime.now().strftime("%d-%m-%Y")
+
+    # Live git metadata from ~/flipperpi/firmware (fallback if .fw_info.json is missing)
+    if os.path.isdir(os.path.join(FW_REPO_DIR, ".git")):
+        try:
+            r = subprocess.run(
+                ["git", "-C", FW_REPO_DIR, "rev-parse", "--short=8", "HEAD"],
+                capture_output=True, text=True, timeout=3, check=False,
+            )
+            if r.returncode == 0 and r.stdout.strip():
+                fw_commit = r.stdout.strip()
+        except Exception:
+            pass
+
+    # Persisted version written by update_firmware.sh on success
+    if os.path.isfile(FW_INFO_PATH):
+        try:
+            with open(FW_INFO_PATH, "r", encoding="utf-8") as f:
+                info = json.load(f)
+            if info.get("firmware_version"):
+                fw_version = str(info["firmware_version"]).strip()
+            if info.get("firmware_branch"):
+                fw_branch = str(info["firmware_branch"]).strip()
+            if info.get("firmware_commit"):
+                fw_commit = str(info["firmware_commit"]).strip()
+            if info.get("firmware_build_date"):
+                fw_build_date = str(info["firmware_build_date"]).strip()
+        except Exception as e:
+            print(f"[INFO] Failed to load {FW_INFO_PATH}: {e}")
+
+    return {
+        "hardware_model": "Flipper Zero",
+        "hardware_ver": "12",
+        "hardware_target": "7",
+        "hardware_body": "9",
+        "hardware_connect": "6",
+        "hardware_display": "1",
+        "hardware_color": "2",
+        "hardware_region": "2",
+        "hardware_region_provisioned": "US",
+        "hardware_otp_ver": "2",
+        "hardware_name": "Pi0",
+        "hardware_uid": "5250493500000001",
+        "firmware_origin_fork": "Official",
+        "firmware_origin_git": "https://github.com/flipperdevices/flipperzero-firmware",
+        "firmware_version": fw_version,
+        "firmware_branch": fw_branch,
+        "firmware_commit": fw_commit,
+        "firmware_commit_hash": fw_commit,
+        "firmware_build_date": fw_build_date,
+        "firmware_target": "7",
+        "protobuf_version_major": "0",
+        "protobuf_version_minor": "25",
+        "format_major": "2",
+        "format_minor": "0",
+        "firmware_api_major": "80",
+        "firmware_api_minor": "0",
+    }
 
 SOCK_PATH = "/tmp/flipperpi.sock"
 HOME_DIR = os.path.expanduser("~")
@@ -99,23 +179,7 @@ def frame_pb(msg: flipper_pb2.Main) -> bytes:
     return encode_varint(len(data)) + data
 
 
-DEVICE_PROPS = {
-    "hardware_model": "Flipper Zero",
-    "hardware_ver": "12",
-    "hardware_target": "7",
-    "hardware_body": "9",
-    "hardware_connect": "6",
-    "hardware_display": "1",
-    "hardware_color": "2",
-    "hardware_region": "2",
-    "hardware_name": "Pi0",
-    "firmware_origin_fork": "FlipperPi",
-    "firmware_origin_git": "local",
-    "firmware_version": "0.2.0-native-aarch64",
-    "firmware_build_date": "30-12-2026",
-    "protobuf_version_major": "0",
-    "protobuf_version_minor": "25",
-}
+DEVICE_PROPS = load_device_props()
 
 
 class NativeOSBridge:
@@ -255,7 +319,8 @@ class NativeOSBridge:
             resp.system_ping_response.data = req.system_ping_request.data
 
         elif which == "system_device_info_request":
-            items = list(DEVICE_PROPS.items())
+            props = load_device_props()
+            items = list(props.items())
             for i, (k, v) in enumerate(items):
                 r = flipper_pb2.Main()
                 r.command_id = req.command_id
@@ -267,8 +332,13 @@ class NativeOSBridge:
             return
 
         elif which == "property_get_request":
+            props = load_device_props()
             key = req.property_get_request.key
-            val = DEVICE_PROPS.get(key)
+            val = props.get(key)
+            if val is None and key.startswith("devinfo."):
+                val = props.get(key[8:].replace(".", "_"))
+            if val is None:
+                val = props.get(key.replace(".", "_"))
             if val is not None:
                 resp.property_get_response.key = key
                 resp.property_get_response.value = val

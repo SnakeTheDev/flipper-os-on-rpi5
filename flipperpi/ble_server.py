@@ -373,11 +373,40 @@ class FlipperBLEServer:
         self.app = Application(self.bus)
 
         # Device Information Service
+        def _load_sw_rev():
+            import json as _json, os as _os, subprocess as _sp
+            from datetime import datetime as _dt
+            info_path = _os.path.join(_os.path.expanduser("~"), "flipperpi", "int_root", ".fw_info.json")
+            fw_dir = _os.path.join(_os.path.expanduser("~"), "flipperpi", "firmware")
+            commit, ver, bdate = "7185455f", "dev", _dt.now().strftime("%d-%m-%Y")
+            if _os.path.isdir(_os.path.join(fw_dir, ".git")):
+                try:
+                    r = _sp.run(["git", "-C", fw_dir, "rev-parse", "--short=8", "HEAD"],
+                                capture_output=True, text=True, timeout=3, check=False)
+                    if r.returncode == 0 and r.stdout.strip():
+                        commit = r.stdout.strip()
+                except Exception:
+                    pass
+            if _os.path.isfile(info_path):
+                try:
+                    with open(info_path, "r", encoding="utf-8") as _f:
+                        d = _json.load(_f)
+                    commit = str(d.get("firmware_commit") or commit).strip()
+                    ver = str(d.get("firmware_version") or ver).strip()
+                    bdate = str(d.get("firmware_build_date") or bdate).strip()
+                except Exception as _e:
+                    print(f"[BLE] Warning: failed to read {info_path}: {_e}")
+            # Exact 4-part Flipper Zero format parsed by FirmwareVersionBuilderApiImpl:
+            # "<commit_hash> <version_or_branch> <target> <build_date>"
+            return f"{commit} {ver} 0 {bdate}"
+
+        sw_rev = _load_sw_rev()
+        print(f"[BLE] SW_REV ({SW_REV_UUID}) = '{sw_rev}'")
         dev_svc = Service(self.bus, 0, DEV_INFO_SVC_UUID, True)
         dev_svc.add_characteristic(StaticReadChar(self.bus, 0, MFG_NAME_UUID, dev_svc, "Flipper Devices Inc."))
         dev_svc.add_characteristic(StaticReadChar(self.bus, 1, SERIAL_NUM_UUID, dev_svc, "1.0"))
         dev_svc.add_characteristic(StaticReadChar(self.bus, 2, FW_REV_UUID, dev_svc, "7"))
-        dev_svc.add_characteristic(StaticReadChar(self.bus, 3, SW_REV_UUID, dev_svc, "flipperpi dev 0.1 2026-12-29"))
+        dev_svc.add_characteristic(StaticReadChar(self.bus, 3, SW_REV_UUID, dev_svc, sw_rev))
         dev_svc.add_characteristic(StaticReadChar(self.bus, 4, RPC_VER_UUID, dev_svc, "0.25"))
         self.app.add_service(dev_svc)
 
